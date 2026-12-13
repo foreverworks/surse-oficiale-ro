@@ -13,7 +13,7 @@ export interface Net {
   sleep: (ms: number) => Promise<void>;
 }
 
-const USER_AGENT = "surse-oficiale-ro/1.0 (+https://github.com/foreverworks/legislatie-ro)";
+const USER_AGENT = "surse-oficiale-ro/1.0 (+https://github.com/foreverworks/surse-oficiale-ro)";
 const MAX_REDIRECTS = 8;
 
 /**

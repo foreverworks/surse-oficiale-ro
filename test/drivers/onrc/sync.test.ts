@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import type { Operation } from "../../../src/drivers/onrc/operations.ts";
 import type { Net } from "../../../src/drivers/onrc/source.ts";
 import { readUnit } from "../../../src/drivers/onrc/unit.ts";
 import { BASE, GOOD, MAINTENANCE, MOD, OPS, PFA, SEDII, TOKEN, harness, type Harness } from "./world.ts";
@@ -213,6 +214,64 @@ describe("onrc.ro back, a content change and the change budget", () => {
   });
 });
 
+describe("the change budget counts units, not pages", () => {
+  const edit = (html: string) => html.replace("dovada privind împuternicirea persoanei", "dovada actualizată privind împuternicirea persoanei");
+
+  it("does not hold, and versions only the unit whose content changed, when a shared page changes one unit", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    const other = h.read("onrc/pfa/activity-change.md");
+    const before = commits(h);
+    h.w.live = true;
+    h.w.liveHtml[MOD] = edit(GOOD[MOD]!.html);
+    expect(h.w.liveHtml[MOD]).not.toBe(GOOD[MOD]!.html);
+    const r = await h.run("2026-12-20");
+    expect(r).toMatchObject({ publish: true, commits: 1, problems: [] });
+    expect(commits(h)).toHaveLength(before.length + 1);
+    expect(h.git("log", "-1", "--format=%B")).toContain("Units: pfa/registered-office-change");
+    expect(h.git("log", "-1", "--format=%B")).not.toContain("activity-change");
+    expect(unit(h, "onrc/pfa/registered-office-change.md").observedAt).toBe("2026-12-20");
+    expect(h.read("onrc/pfa/activity-change.md")).toBe(other);
+  });
+
+  it("writes nothing for a unit whose page bytes changed but whose content did not", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    const file = h.read("onrc/pfa/activity-change.md");
+    h.w.live = true;
+    h.w.liveHtml[MOD] = edit(GOOD[MOD]!.html);
+    expect(await h.run("2026-12-20")).toMatchObject({ publish: true, problems: [] });
+    expect(h.read("onrc/pfa/activity-change.md")).toBe(file);
+    expect(unit(h, "onrc/pfa/activity-change.md").observedAt).toBe("2026-07-15");
+  });
+});
+
+describe("ONRC_ACCEPT_CHANGES", () => {
+  const change = async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    h.w.live = true;
+    for (const p of [SEDII, MOD]) h.w.liveHtml[p] = GOOD[p]!.html.replace("Prezentul fluturaş constituie", "Prezentul fluturaş a fost actualizat si constituie");
+  };
+  afterEach(() => void delete process.env.ONRC_ACCEPT_CHANGES);
+
+  it("names the switch in the hold's problem line", async () => {
+    await change();
+    const r = await h.run("2026-12-20");
+    expect(r).toMatchObject({ publish: false, commits: 0 });
+    expect(r.problems[0]).toContain("ONRC_ACCEPT_CHANGES=1");
+  });
+
+  it("lets the run past the change budget, with a warning", async () => {
+    await change();
+    process.env.ONRC_ACCEPT_CHANGES = "1";
+    const r = await h.run("2026-12-20");
+    expect(r).toMatchObject({ publish: true, commits: 1, problems: [] });
+    expect(h.log.some((l) => l.startsWith("warning: ONRC_ACCEPT_CHANGES=1") && l.includes("3 of 4 units changed"))).toBe(true);
+    expect(unit(h, "onrc/srl/sedii-secundare.md").observedAt).toBe("2026-12-20");
+  });
+});
+
 describe("a page read from the archive keeps links that have no capture", () => {
   it("lists a detail with no capture and leaves its text out, with a warning", async () => {
     h = harness();
@@ -249,6 +308,60 @@ describe("a page read from the archive keeps links that have no capture", () => 
   });
 });
 
+describe("an archive read after a live one", () => {
+  const liveThenArchive = async (missing: string) => {
+    h = harness();
+    h.w.live = true;
+    await h.run("2026-12-01");
+    h.w.live = false;
+    h.w.captures[SEDII]![0]!.ts = "20261208000000";
+    h.w.missing.add(missing);
+    return h.read("onrc/srl/sedii-secundare.md");
+  };
+
+  it("keeps the held detail text for a link with no capture, and makes no new version", async () => {
+    const file = await liveThenArchive(`${SEDII}?id=1463`);
+    expect(file).toContain("Text of the details article ?id=1463");
+    const before = commits(h);
+    const r = await h.run("2026-12-13");
+    expect(r.problems).toEqual([]);
+    expect(h.read("onrc/srl/sedii-secundare.md")).toBe(file);
+    expect(commits(h)).toEqual(before);
+    expect(h.log.join("\n")).toMatch(/detail \S+\?id=1463 does not resolve.*the held text is kept/);
+  });
+
+  it("keeps the held form file for a link with no capture, and makes no new version", async () => {
+    const file = await liveThenArchive("/templates/site/formulare/11-10-160.pdf");
+    expect(file).toContain("onrc/forms/11-10-160.pdf");
+    const before = commits(h);
+    const r = await h.run("2026-12-13");
+    expect(r.problems).toEqual([]);
+    expect(h.read("onrc/srl/sedii-secundare.md")).toBe(file);
+    expect(commits(h)).toEqual(before);
+    expect(existsSync(join(h.dir, "onrc/forms/11-10-160.pdf"))).toBe(true);
+    expect(h.log.join("\n")).toContain("the held file is kept");
+  });
+});
+
+describe("a page with one new and one held operation", () => {
+  it("does not take an archive capture older than the held unit", async () => {
+    h = harness();
+    h.w.live = true;
+    await h.run("2026-12-13", [OPS[2]!]);
+    expect(unit(h, "onrc/pfa/registered-office-change.md").observedAt).toBe("2026-12-13");
+    const file = h.read("onrc/pfa/registered-office-change.md");
+    const before = commits(h);
+    // The same page now feeds a second operation that is not held yet; the archive's capture is from July.
+    h.w.live = false;
+    const r = await h.run("2026-12-20", [OPS[2]!, OPS[3]!]);
+    expect(r).toMatchObject({ commits: 0, problems: [] });
+    expect(h.log.join("\n")).toContain("the archive holds nothing newer than 2026-12-13");
+    expect(existsSync(join(h.dir, "onrc/pfa/activity-change.md"))).toBe(false);
+    expect(h.read("onrc/pfa/registered-office-change.md")).toBe(file);
+    expect(commits(h)).toEqual(before);
+  });
+});
+
 describe("the contract per unit, on a live read", () => {
   it("leaves a unit uncommitted when a detail link does not resolve, and writes the others", async () => {
     h = harness();
@@ -273,10 +386,22 @@ describe("the contract per unit, on a live read", () => {
   it("refuses a form link that answers with an HTML page", async () => {
     h = harness();
     h.w.live = true;
-    h.w.missing.add("/templates/site/formulare/11-10-160.pdf");
+    h.w.served.set("/templates/site/formulare/11-10-160.pdf", MAINTENANCE);
     const r = await h.run("2026-12-13");
     expect(existsSync(join(h.dir, "onrc/srl/sedii-secundare.md"))).toBe(false);
     expect(r.problems.join("\n")).toContain("form https://www.onrc.ro/templates/site/formulare/11-10-160.pdf does not resolve");
+    expect(r.problems.join("\n")).toContain("an HTML page, not the file");
+  });
+
+  it("keeps no form file of a unit that failed its contract", async () => {
+    h = harness();
+    h.w.live = true;
+    h.w.missing.add(`${SEDII}?id=1463`);
+    await h.run("2026-12-13");
+    expect(existsSync(join(h.dir, "onrc/srl/sedii-secundare.md"))).toBe(false);
+    expect(existsSync(join(h.dir, "onrc/forms/11-10-150.pdf"))).toBe(false);
+    expect(existsSync(join(h.dir, "onrc/forms/hotarare_decizie_aga_asoc_unic_cod_002.rtf"))).toBe(false);
+    expect(existsSync(join(h.dir, "onrc/pfa/registration.md"))).toBe(true);
   });
 
   it("refuses a form code that is not NN-NN-NNN", async () => {

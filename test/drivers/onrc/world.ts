@@ -51,6 +51,8 @@ export interface World {
   captures: Record<string, Array<{ ts: string; html: string; length?: number }>>;
   /** Detail articles and files that answer 404 (an address with its ?id=, or a path). */
   missing: Set<string>;
+  /** Paths that answer 200 with this text, on onrc.ro and in the archive alike (an error page behind a file's address). */
+  served: Map<string, string>;
   requests: Array<{ url: string; authorization: string | undefined }>;
 }
 
@@ -60,6 +62,7 @@ export function world(): World {
     liveHtml: Object.fromEntries(Object.entries(GOOD).map(([p, g]) => [p, g.html])),
     captures: Object.fromEntries(Object.entries(GOOD).map(([p, g]) => [p, [{ ts: g.ts, html: g.html }, { ts: "20261213060000", html: REJECTED, length: 790 }]])),
     missing: new Set(),
+    served: new Map(),
     requests: [],
   };
 }
@@ -71,6 +74,7 @@ export function netOf(w: World): Net {
       const path = u.pathname.slice("/onrc".length);
       const key = path + u.search;
       if (w.missing.has(key)) return { status: 404, body: "not found" };
+      if (w.served.has(path)) return { status: 200, body: w.served.get(path)! };
       if (!w.live) return { status: 200, body: MAINTENANCE };
       if (u.search.startsWith("?id=")) return { status: 200, body: article(u.search) };
       if (w.liveHtml[path]) return { status: 200, body: w.liveHtml[path]! };
@@ -89,6 +93,7 @@ export function netOf(w: World): Net {
       const cap = w.captures[target.pathname]?.find((c) => c.ts === snap[1]);
       if (cap && !target.search) return { status: 200, body: cap.html };
       if (w.missing.has(target.pathname + target.search)) return { status: 404, body: "not found" };
+      if (w.served.has(target.pathname)) return { status: 200, body: w.served.get(target.pathname)! };
       if (target.search.startsWith("?id=")) return { status: 200, body: article(target.search) };
       if (w.captures[target.pathname]) return { status: 200, body: REJECTED };
       if (target.pathname.startsWith("/index.php/")) return { status: 200, body: article(target.search) };
@@ -110,7 +115,8 @@ export function netOf(w: World): Net {
 export interface Harness {
   dir: string;
   w: World;
-  run(date: string): Promise<SyncResult>;
+  /** One night; `only` runs it with another set of operations over the same data. */
+  run(date: string, only?: readonly Operation[]): Promise<SyncResult>;
   log: string[];
   git(...args: string[]): string;
   read(rel: string): string;
@@ -130,9 +136,9 @@ export function harness(ops: readonly Operation[] = OPS, wrap: (net: Net) => Net
     log,
     git,
     read: (rel) => readFileSync(join(dir, rel), "utf8"),
-    run: (date) => {
+    run: (date, only) => {
       const ctx: SyncContext = { dataDir: dir, egress: { base: BASE, token: TOKEN }, now: () => new Date(`${date}T10:00:00Z`), budgetMs: Infinity, log: (l) => log.push(l) };
-      return driver.sync(ctx);
+      return (only ? createOnrc(wrap(netOf(w)), only) : driver).sync(ctx);
     },
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
   };

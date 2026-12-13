@@ -18,6 +18,8 @@ import { contentKey, readUnit, renderBody, unitPath, writeRaw, writeUnit, type U
 export const MAX_DOCUMENT_LOSS = 0.5;
 /** More than this share of the held units changing in one night holds the config. */
 export const MAX_UNITS_CHANGED = 0.25;
+/** Set to 1 to let a run past the change budget once its changes have been read and judged right. */
+export const ACCEPT_CHANGES = "ONRC_ACCEPT_CHANGES";
 const PAGES_AT_ONCE = 3;
 /** Archive captures of a details article below this size are error pages. */
 const MIN_ARTICLE_BYTES = 3000;
@@ -81,6 +83,16 @@ interface Built {
   /** Links with no capture on a unit read from the archive: the link stays listed, its text is absent. */
   warnings: string[];
   rawChanged: boolean;
+}
+
+/** The text a unit's body holds for a details link: the quoted lines under its `Details:` line. */
+export function heldDetailText(body: string, url: string): string | undefined {
+  const lines = body.split("\n");
+  const at = lines.indexOf(`   - Details: ${url}`);
+  if (at < 0) return undefined;
+  const out: string[] = [];
+  for (let i = at + 1; i < lines.length && lines[i]!.startsWith("    >"); i++) out.push(lines[i]!.replace(/^ {4}> ?/, ""));
+  return out.length > 0 ? out.join("\n") : undefined;
 }
 
 function select(parsed: ParsedPage, op: Operation): Section[] | undefined {
@@ -147,8 +159,9 @@ export async function syncOnrc(ctx: SyncContext, net: Net, operations: readonly 
       ctx.log(`${url}: time budget spent, left for the next run`);
       return { url, ops, problems, warnings };
     }
-    const heldDates = ops.map((o) => held.get(`${o.entity}/${o.operation}`)?.unit.observedAt);
-    const heldAt = heldDates.every((d) => d !== undefined) ? heldDates.sort()[0] : undefined;
+    // The oldest day any held operation of the page was observed: an archive capture not newer than that is a step back.
+    const heldDates = ops.flatMap((o) => held.get(`${o.entity}/${o.operation}`)?.unit.observedAt ?? []).sort();
+    const heldAt = heldDates[0];
 
     let outcome = await src.live(url, pageCheck);
     if (!outcome.ok) {
@@ -245,17 +258,25 @@ export async function syncOnrc(ctx: SyncContext, net: Net, operations: readonly 
         continue;
       }
       const missing = (what: string) => (fromArchive ? b.warnings : b.violations).push(what);
+      // On an archive read a link with no capture keeps what the held unit has for it: dropping it would
+      // make a new version now and another when the live page returns.
+      const heldUnit = fromArchive ? held.get(`${op.entity}/${op.operation}`)?.unit : undefined;
+      const heldForm = (url: string) => heldUnit?.documents.flatMap((d) => d.forms).find((f) => f.url === url && f.file !== undefined)?.file;
+      const heldDetail = (url: string) => (heldUnit ? heldDetailText(heldUnit.body, url) : undefined);
       const documents: Document[] = sections.flatMap((s) => s.documents).map((d) => ({ ...d, forms: d.forms.map((f) => ({ ...f })) }));
       if (documents.length === 0) b.violations.push("no documents");
       for (const d of documents) {
         for (const u of d.details) {
           const why = r.detailFailures.get(u);
-          if (why !== undefined) missing(`detail ${u} does not resolve: ${why}`);
+          if (why !== undefined) missing(`detail ${u} does not resolve: ${why}${heldDetail(u) !== undefined ? " (the held text is kept)" : ""}`);
         }
         for (const f of d.forms) {
           const got = r.forms.get(f.url);
-          if (!got) missing(`form ${f.url} does not resolve: ${r.formFailures.get(f.url) ?? "not read"}`);
-          else {
+          if (!got) {
+            const kept = heldForm(f.url);
+            if (kept !== undefined) f.file = kept;
+            missing(`form ${f.url} does not resolve: ${r.formFailures.get(f.url) ?? "not read"}${kept !== undefined ? " (the held file is kept)" : ""}`);
+          } else {
             f.file = got.file;
             const owner = formOwner.get(got.file);
             if (owner !== undefined && owner !== f.url) b.violations.push(`forms ${owner} and ${f.url} would both be kept as ${got.file}`);
@@ -280,15 +301,17 @@ export async function syncOnrc(ctx: SyncContext, net: Net, operations: readonly 
         notes: r.parsed.notes,
         body: "",
       };
-      unit.body = renderBody(unit, (u) => r.details.get(u));
+      unit.body = renderBody(unit, (u) => r.details.get(u) ?? (fromArchive ? heldDetail(u) : undefined));
       b.unit = unit;
       b.file = writeUnit(unit);
     }
   }
 
-  // The change budget: judged on what was read, before anything is written.
+  // The change budget: judged on what was read, before anything is written. A unit counts only when
+  // its content differs from the held one: a shared page that changed bytes does not make every unit
+  // on it a change.
   const hold: string[] = [];
-  let changedExisting = 0;
+  const changedKeys: string[] = [];
   for (const b of built) {
     const h = held.get(`${b.op.entity}/${b.op.operation}`);
     const documentsNow = b.unit?.documents.length ?? 0;
@@ -299,18 +322,22 @@ export async function syncOnrc(ctx: SyncContext, net: Net, operations: readonly 
         const gone = h.unit.documents.filter((d) => !now.has(d.text)).map((d) => `    - ${d.text.slice(0, 110)}`);
         hold.push(`${b.op.entity}/${b.op.operation} would go from ${before} documents to ${documentsNow} (read ${b.unit.observedAt} from ${b.unit.readFrom}); gone:\n${gone.join("\n")}`);
       }
-      if (b.violations.length === 0 && (contentKey(h.unit) !== contentKey(b.unit) || b.rawChanged)) changedExisting++;
+      if (b.violations.length === 0 && contentKey(h.unit) !== contentKey(b.unit)) changedKeys.push(`${b.op.entity}/${b.op.operation}`);
     }
   }
   const heldCount = operations.filter((o) => held.has(`${o.entity}/${o.operation}`)).length;
-  if (heldCount > 0 && changedExisting > heldCount * MAX_UNITS_CHANGED) {
-    hold.push(`${changedExisting} of ${heldCount} units changed in one night (more than ${MAX_UNITS_CHANGED * 100}%): ${built.filter((b) => b.violations.length === 0 && held.has(`${b.op.entity}/${b.op.operation}`) && (contentKey(held.get(`${b.op.entity}/${b.op.operation}`)!.unit) !== contentKey(b.unit!) || b.rawChanged)).map((b) => `${b.op.entity}/${b.op.operation}`).join(", ")}`);
+  if (heldCount > 0 && changedKeys.length > heldCount * MAX_UNITS_CHANGED) {
+    hold.push(`${changedKeys.length} of ${heldCount} units changed in one night (more than ${MAX_UNITS_CHANGED * 100}%): ${changedKeys.join(", ")}`);
   }
   // Published when something was read, or when every page is covered by the units already held.
   const anyRead = outcomes.some((o) => o.read !== undefined) || (outcomes.length > 0 && outcomes.every((o) => o.upToDate === true));
   if (hold.length > 0) {
-    problems.push(`onrc held for the night, nothing committed:\n${hold.map((h) => `  ${h}`).join("\n")}`);
-    return { publish: false, problems, commits: 0 };
+    if (process.env[ACCEPT_CHANGES] === "1") {
+      ctx.log(`warning: ${ACCEPT_CHANGES}=1, the change budget is overridden and the run goes on:\n${hold.map((h) => `  ${h}`).join("\n")}`);
+    } else {
+      problems.push(`onrc held for the night, nothing committed (set ${ACCEPT_CHANGES}=1 to accept these changes):\n${hold.map((h) => `  ${h}`).join("\n")}`);
+      return { publish: false, problems, commits: 0 };
+    }
   }
 
   // The contract: a unit that fails it keeps its previous file.
@@ -331,8 +358,10 @@ export async function syncOnrc(ctx: SyncContext, net: Net, operations: readonly 
   for (const o of outcomes) {
     const r = o.read;
     if (!r) continue;
-    for (const [, f] of r.forms) if (write(f.file, f.bytes)) changedForms.push(f.file);
     const ok = built.filter((b) => b.op && o.ops.includes(b.op) && b.violations.length === 0);
+    // Only the files the committed units list: a unit that failed its contract leaves no orphan files.
+    const listed = new Set(ok.flatMap((b) => (b.unit?.documents ?? []).flatMap((d) => [...d.forms.map((f) => f.file), ...d.models.map((m) => r.forms.get(m)?.file)])));
+    for (const [, f] of r.forms) if (listed.has(f.file) && write(f.file, f.bytes)) changedForms.push(f.file);
     if (ok.length > 0 && !rawWritten.has(r.rawPath)) {
       rawWritten.add(r.rawPath);
       write(r.rawPath, r.rawFile);
@@ -341,7 +370,7 @@ export async function syncOnrc(ctx: SyncContext, net: Net, operations: readonly 
   for (const b of built) {
     if (b.violations.length > 0 || !b.unit || !b.file) continue;
     const h = held.get(`${b.op.entity}/${b.op.operation}`);
-    if (h && contentKey(h.unit) === contentKey(b.unit) && !b.rawChanged) continue;
+    if (h && contentKey(h.unit) === contentKey(b.unit)) continue;
     if (write(b.path, b.file)) changedUnits.push(`${b.op.entity}/${b.op.operation}`);
   }
 
