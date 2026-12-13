@@ -20,6 +20,8 @@ export const MAX_DOCUMENT_LOSS = 0.5;
 export const MAX_UNITS_CHANGED = 0.25;
 /** Set to 1 to let a run past every hold (the share of units changed and a unit losing more than half its documents) once its changes have been read and judged right. */
 export const ACCEPT_CHANGES = "ONRC_ACCEPT_CHANGES";
+/** Set to 1 after a fix to the reader: a page that is not readable live is read again from the archive copy its units came from, not only from a newer one. */
+export const REREAD = "ONRC_REREAD";
 const PAGES_AT_ONCE = 3;
 /** Archive captures of a details article below this size are error pages. */
 const MIN_ARTICLE_BYTES = 3000;
@@ -139,7 +141,7 @@ function formPath(url: string): string {
 export async function syncOnrc(ctx: SyncContext, net: Net, operations: readonly Operation[] = OPERATIONS): Promise<SyncResult> {
   const started = Date.now();
   const today = isoDate(ctx.now());
-  const src = new Source(net, ctx.egress, today);
+  const src = new Source(net, ctx.egress, today, started + ctx.budgetMs);
   const held = readHeld(ctx.dataDir, operations);
   const pageUrls = [...new Set(operations.map((o) => pageUrl(o.page)))];
   const opsOf = (url: string) => operations.filter((o) => pageUrl(o.page) === url);
@@ -166,7 +168,7 @@ export async function syncOnrc(ctx: SyncContext, net: Net, operations: readonly 
     let outcome = await src.live(url, pageCheck);
     if (!outcome.ok) {
       const liveReason = outcome.reason;
-      const archived = await src.newestCapture(url, pageCheck, heldAt);
+      const archived = await src.newestCapture(url, pageCheck, heldAt, process.env[REREAD] === "1");
       if (archived.ok) {
         warnings.push(`${url}: not readable on onrc.ro (${liveReason}); read from the Internet Archive snapshot ${archived.got.timestamp}`);
         outcome = archived;

@@ -13,6 +13,7 @@ import { LAWS, type Act } from "./acts.ts";
 import { exportArticles } from "./export.ts";
 import { syncActs, type SyncDeps } from "./sync.ts";
 import type { ParsedDocument } from "./units.ts";
+import { fetchRetrying } from "../../pipeline/retry.ts";
 
 interface Code extends Act { title: string }
 interface Portal { page(docId: number): Promise<{ html: string }> }
@@ -68,9 +69,10 @@ export function makeLegislatieDriver(options: LegislatieOptions = {}): Driver {
     async sync(ctx) {
       try {
         if (ctx.egress) {
-          const where = await fetch(`${ctx.egress.base}/__where`, { headers: { authorization: `Bearer ${ctx.egress.token}` } });
-          if (!where.ok) throw new Error(`egress Worker /__where: HTTP ${where.status}`);
-          ctx.log(`egress Worker: ${JSON.stringify(await where.json())}`);
+          const { base, token } = ctx.egress;
+          const where = await fetchRetrying(() => fetch(`${base}/__where`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(30_000) }), { sleep: (ms) => new Promise((r) => setTimeout(r, ms)) });
+          if (where.status !== 200) throw new Error(`egress Worker /__where: HTTP ${where.status}`);
+          ctx.log(`egress Worker: ${where.bytes.toString("utf8").trim()}`);
         }
         return await syncActs(ctx, await loadDeps(options, ctx.egress));
       } catch (e) {

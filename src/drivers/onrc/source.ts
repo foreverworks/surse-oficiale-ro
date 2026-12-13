@@ -5,6 +5,7 @@
 
 import { request as httpsRequest } from "node:https";
 import { request as httpRequest } from "node:http";
+import { fetchRetrying, transient, type Retry } from "../../pipeline/retry.ts";
 import type { Egress } from "../types.ts";
 import { dayTimestamp, requestFor, snapshotDate, snapshotUrl, type Target } from "./urls.ts";
 
@@ -38,7 +39,8 @@ function get(url: string, headers: Record<string, string>, signal: AbortSignal |
       }
       const chunks: Buffer[] = [];
       res.on("data", (c: Buffer) => chunks.push(c));
-      res.on("end", () => resolve(new Response(status === 204 || status === 304 ? null : new Uint8Array(Buffer.concat(chunks)), { status: status < 200 ? 502 : status })));
+      const retryAfter = res.headers["retry-after"];
+      res.on("end", () => resolve(new Response(status === 204 || status === 304 ? null : new Uint8Array(Buffer.concat(chunks)), { status: status < 200 ? 502 : status, headers: retryAfter ? { "retry-after": retryAfter } : {} })));
       res.on("error", reject);
     });
     req.on("error", reject);
@@ -68,7 +70,6 @@ export type Outcome =
 /** A check on what came back: undefined when it passes, else why it does not. */
 export type Check = (bytes: Buffer) => string | undefined;
 
-const ATTEMPTS = 3;
 /** The archive answers 429 to a client that asks too often: its requests start at least this far apart. */
 const ARCHIVE_GAP_MS = 1500;
 /** How long to wait after a 429, times the attempt number. */
@@ -91,12 +92,15 @@ export class Source {
   private readonly egress: Egress | undefined;
   private readonly today: string;
   private readonly limit: number;
+  private readonly deadline: number;
 
-  constructor(net: Net, egress: Egress | undefined, today: string, limit = 2) {
+  /** `deadline` (ms since the epoch) is when the run's time is up: nothing is retried after it. */
+  constructor(net: Net, egress: Egress | undefined, today: string, deadline = Infinity, limit = 2) {
     this.net = net;
     this.egress = egress;
     this.today = today;
     this.limit = limit;
+    this.deadline = deadline;
   }
 
   private async slot<T>(work: () => Promise<T>): Promise<T> {
@@ -117,35 +121,35 @@ export class Source {
     if (at > now) await this.net.sleep(at - now);
   }
 
-  /** One GET, retried on a network error, a 5xx or a 429 (after a longer wait). Returns the status and bytes, or why it failed. */
+  /** One GET, retried on a fault that passes (pipeline/retry.ts). Returns the status and bytes, or why it failed. */
   async get(target: Target): Promise<{ ok: true; status: number; bytes: Buffer } | { ok: false; reason: string }> {
     const req = requestFor(target, this.egress);
-    let last = "";
-    let throttled = 0;
-    if (target.kind !== "live" && this.archiveBlocked) return { ok: false, reason: "HTTP 429 (the archive is throttling this run, not asked again)" };
-    for (let attempt = 1; attempt <= ATTEMPTS + throttled; attempt++) {
-      if (target.kind !== "live") await this.pace();
+    const archive = target.kind !== "live";
+    if (archive && this.archiveBlocked) return { ok: false, reason: "HTTP 429 (the archive is throttling this run, not asked again)" };
+    const send = async () => {
+      if (archive) await this.pace();
+      return this.slot(() => this.net.fetch(req.url, { headers: req.headers, redirect: "follow", signal: AbortSignal.timeout(REQUEST_MS) }));
+    };
+    // The archive's 429 is waited out here, far longer than a passing fault.
+    const retry: Retry = { sleep: this.net.sleep, giveUp: () => Date.now() > this.deadline, ...(archive ? { retryable: (status) => status >= 500 } : {}) };
+    for (let throttled = 0; ; ) {
+      let res;
       try {
-        const res = await this.slot(() => this.net.fetch(req.url, { headers: req.headers, redirect: "follow", signal: AbortSignal.timeout(REQUEST_MS) }));
-        const bytes = Buffer.from(await res.arrayBuffer());
-        if (res.status === 429 && target.kind !== "live") {
-          last = "HTTP 429";
-          if (throttled >= THROTTLE_ATTEMPTS) {
-            this.archiveBlocked = true;
-            return { ok: false, reason: last };
-          }
-          throttled++;
-          await this.net.sleep(THROTTLE_WAIT_MS * throttled);
-          continue;
-        }
-        if (res.status === 429 || res.status >= 500) last = `HTTP ${res.status}`;
-        else return { ok: true, status: res.status, bytes };
+        res = await fetchRetrying(send, retry);
       } catch (e) {
-        last = e instanceof Error ? e.message : String(e);
+        return { ok: false, reason: e instanceof Error ? e.message : String(e) };
       }
-      if (attempt < ATTEMPTS) await this.net.sleep(2000 * attempt);
+      if (archive && res.status === 429) {
+        if (throttled >= THROTTLE_ATTEMPTS) {
+          this.archiveBlocked = true;
+          return { ok: false, reason: "HTTP 429" };
+        }
+        await this.net.sleep(THROTTLE_WAIT_MS * ++throttled);
+        continue;
+      }
+      if (transient(res.status)) return { ok: false, reason: `HTTP ${res.status}` };
+      return { ok: true, status: res.status, bytes: res.bytes };
     }
-    return { ok: false, reason: last };
   }
 
   /** The page on onrc.ro itself. */
@@ -190,13 +194,16 @@ export class Source {
   /**
    * The newest archive capture of a page that passes the check, used only when it is newer than
    * `heldAt` (the day the data repo's unit was observed): an older capture would be a step back.
+   * With `again`, a capture of that day is read too: after a fix to the reader, the copy a unit
+   * came from has to be read once more.
    */
-  async newestCapture(url: string, check: Check, heldAt: string | undefined): Promise<Outcome> {
+  async newestCapture(url: string, check: Check, heldAt: string | undefined, again = false): Promise<Outcome> {
     const caps = await this.captures(url);
     if (!caps.ok) return { ok: false, reason: caps.reason };
     const failures: string[] = [];
     for (const cap of caps.list.slice(0, MAX_CAPTURES)) {
-      if (heldAt !== undefined && snapshotDate(cap.timestamp) <= heldAt) {
+      const day = snapshotDate(cap.timestamp);
+      if (heldAt !== undefined && (day < heldAt || (day === heldAt && !again))) {
         return failures.length === 0 ? { ok: false, reason: `the archive holds nothing newer than ${heldAt}`, upToDate: true } : { ok: false, reason: `no capture newer than ${heldAt} passes the checks: ${failures.join("; ")}`, upToDate: true };
       }
       const got = await this.snapshot(cap.timestamp, cap.original, check);

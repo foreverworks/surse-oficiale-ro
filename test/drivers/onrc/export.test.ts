@@ -1,8 +1,9 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DuckDBInstance } from "@duckdb/node-api";
 import { afterEach, describe, expect, it } from "vitest";
+import { rowsOf } from "../../../src/drivers/onrc/export.ts";
 import { createOnrc } from "../../../src/drivers/onrc/index.ts";
 import { sha256 } from "../../../src/pipeline/chunks.ts";
 import { GOOD, OPS, SEDII, harness, type Harness } from "./world.ts";
@@ -54,6 +55,17 @@ describe("requirements.parquet", () => {
     expect(old.git_commit).not.toBe(now.git_commit);
     expect((JSON.parse(now.documents as string) as unknown[]).length).toBe(9);
     expect(String(now.text)).toContain("Condition: daca-este-cazul");
+  });
+
+  it("takes another reading of the same copy as a correction, not as a new version", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    const path = join(h.dir, "onrc/srl/sedii-secundare.md");
+    writeFileSync(path, readFileSync(path, "utf8").replace("Condition: dupa-caz (La înfiinţare)", "Condition: a misreading"));
+    h.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "as an older reader read it");
+    h.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "revert", "--no-edit", "HEAD");
+    const rows = (await rowsOf(h.dir)).filter((r) => r.unit.operation === "sedii-secundare");
+    expect(rows.map((r) => [r.replacedAt, r.unit.body.includes("a misreading")])).toEqual([[null, false]]);
   });
 
   it("writes an empty file for a data repo without onrc units", async () => {

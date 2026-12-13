@@ -7,6 +7,12 @@
 
 import { decodeEntities, find, isEl, isList, parseHtml, textOf, type El, type Node } from "./html.ts";
 
+/**
+ * "daca-este-cazul": the page puts it under "Dacă este cazul" (or its line starts with those words),
+ * so the filer says whether it applies. "dupa-caz": needed in the case at hand, the one `case` names
+ * ("La înfiinţare" on a plain list item is required whenever a site is opened), or, without `case`,
+ * the one the page's "După caz" leaves open. "always": every filing.
+ */
 export type Condition = "always" | "dupa-caz" | "daca-este-cazul";
 
 export interface FormLink {
@@ -267,7 +273,11 @@ export function detailSanity(html: string): Sanity {
 
 // --- parse --------------------------------------------------------------------------------
 
-const MARKER = /^daca este cazul\s*:?$/;
+/** A line that only opens a conditional list. */
+const MARKER = /^(daca este cazul|dupa caz)\s*:?$/;
+const conditionOf = (words: string): Condition => (words.startsWith("dupa") ? "dupa-caz" : "daca-este-cazul");
+/** The condition a marker's list carries: "După caz" under "Dacă este cazul" stays the latter. */
+const under = (inherited: Condition, words: string): Condition => (inherited === "daca-este-cazul" ? inherited : conditionOf(words));
 const NOTE_LABEL = /^nota\s*:?$/;
 const CASE_START = /^(?:la|in cazul|in situatia|cand|daca|pentru)\s/;
 const FEE_START = /^(?:tariful|tarifele|taxa|taxele)\b/;
@@ -297,8 +307,9 @@ function documentsOf(items: readonly Item[], inherited: Condition, docs: Documen
   for (const item of items) {
     const text0 = textOfBlock(item.raw, item.links);
     const folded = fold(text0);
-    if (MARKER.test(folded) && item.children.length > 0) {
-      documentsOf(item.children, "daca-este-cazul", docs, fees);
+    const opens = MARKER.exec(folded);
+    if (opens && item.children.length > 0) {
+      documentsOf(item.children, under(inherited, opens[1]!), docs, fees);
       continue;
     }
     const kinds = item.links.map(classify);
@@ -311,9 +322,9 @@ function documentsOf(items: readonly Item[], inherited: Condition, docs: Documen
     }
     let text = text0;
     let condition = inherited;
-    const marker = /^(daca este cazul|dupa caz)\s*[,:]\s*/.exec(fold(text));
+    const marker = /^(daca este cazul|dupa caz)(?:\s*[,:]\s*|\s+)(?=\S)/.exec(fold(text));
     if (marker) {
-      condition = marker[1]!.startsWith("dupa") ? "dupa-caz" : "daca-este-cazul";
+      condition = conditionOf(marker[1]!);
       text = text.slice(marker[0].length).trim();
       text = text.charAt(0).toUpperCase() + text.slice(1);
     }
@@ -321,7 +332,8 @@ function documentsOf(items: readonly Item[], inherited: Condition, docs: Documen
     const c = CASE_START.test(fold(text)) ? /^(.{3,140}?)\s*[,:]\s+\S/.exec(text) : null;
     if (c) {
       caseText = c[1]!.trim();
-      if (condition === "always") condition = "daca-este-cazul";
+      // A case stated by the item itself does not make it optional: it is needed in that case.
+      if (condition === "always") condition = "dupa-caz";
     }
     const forms: FormLink[] = [];
     const details: string[] = [];
@@ -391,7 +403,7 @@ export function parsePage(html: string): ParsedPage {
     const f = fold(text);
     if (!inNotes && NOTE_LABEL.test(f)) inNotes = true;
     else if (inNotes) notes.push(text);
-    else if (MARKER.test(f)) pending = "daca-este-cazul";
+    else if (MARKER.test(f)) pending = conditionOf(MARKER.exec(f)![1]!);
     else if (/^\d+\s*[).]\s/.test(f) || (b.bold && b.links.length === 0)) sections.push({ label: text.replace(/[\s:]+$/, ""), documents: [] });
     else if (b.links.length === 1 && /prelucrarii datelor|nota de informare/.test(f)) continue;
     else notes.push(text);

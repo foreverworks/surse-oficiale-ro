@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Operation } from "../../../src/drivers/onrc/operations.ts";
@@ -412,5 +412,45 @@ describe("the contract per unit, on a live read", () => {
     const r = await h.run("2026-12-20");
     expect(r.problems.join("\n")).toContain("form code 11-10-15 is not NN-NN-NNN");
     expect(unit(h, "onrc/srl/sedii-secundare.md").documents[0]!.forms[0]!.code).toBe("11-10-150");
+  });
+});
+
+describe("after a fix to the reader", () => {
+  afterEach(() => void delete process.env.ONRC_REREAD);
+
+  it("reads the held copy again only when asked to, and writes what it now reads", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    const path = join(h.dir, "onrc/srl/sedii-secundare.md");
+    const good = readFileSync(path, "utf8");
+    writeFileSync(path, good.replaceAll('"condition":"dupa-caz","case":"La înfiinţare"', '"condition":"daca-este-cazul","case":"La înfiinţare"'));
+    h.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qam", "as an older reader read it");
+    expect(await h.run("2026-12-14")).toMatchObject({ commits: 0 });
+    process.env.ONRC_REREAD = "1";
+    expect(await h.run("2026-12-15")).toMatchObject({ commits: 1, problems: [] });
+    expect(readFileSync(path, "utf8")).toBe(good);
+  });
+});
+
+describe("a portal that answers 520 in passing", () => {
+  /** Every address answers 520 the first times it is asked. */
+  const flaky = (times: number) => (net: Net): Net => {
+    const failed = new Map<string, number>();
+    return {
+      ...net,
+      fetch: (async (input: unknown, init?: unknown) => {
+        const n = failed.get(String(input)) ?? 0;
+        if (n < times) {
+          failed.set(String(input), n + 1);
+          return new Response("error code: 520", { status: 520 });
+        }
+        return net.fetch(input as string, init as RequestInit);
+      }) as typeof fetch,
+    };
+  };
+
+  it("completes a run where every address fails three times first", async () => {
+    h = harness(OPS, flaky(3));
+    expect(await h.run("2026-12-13")).toMatchObject({ commits: 1, publish: true, problems: [] });
   });
 });

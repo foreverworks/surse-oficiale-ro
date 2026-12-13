@@ -26,7 +26,7 @@
     },
     {
       "text": "La înfiinţare, documentul care atestă dreptul de folosinţă asupra spaţiului cu destinaţie de sediu secundar, în original sau, după caz, în copie certificată de parte sau în copie legalizată",
-      "condition": "daca-este-cazul",
+      "condition": "dupa-caz",
       "case": "La înfiinţare",
       "forms": [],
       "details": ["https://www.onrc.ro/index.php/ro/mentiuni/persoane-juridice/infiintarea-sau-desfiintarea-de-sedii-secundare?id=991"],

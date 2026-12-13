@@ -53,6 +53,11 @@ describe("golden: SRL, sedii secundare, copy of 2026-11-08", () => {
     expect(page.sections[0]!.documents).toEqual(want.documents);
   });
 
+  it("lists the lease as required at opening, not as one that applies only if it is the case", () => {
+    const lease = page.sections[0]!.documents.find((d) => d.text.startsWith("La înfiinţare, documentul care atestă dreptul de folosinţă"))!;
+    expect([lease.condition, lease.case]).toEqual(["dupa-caz", "La înfiinţare"]);
+  });
+
   it("lists the owners' association aviz as a conditional document with form 11-10-160", () => {
     const aviz = page.sections[0]!.documents.find((d) => d.text.startsWith("avizul asociaţiei de proprietari"))!;
     expect(aviz.condition).toBe("daca-este-cazul");
@@ -126,6 +131,29 @@ describe("hand-edited markup", () => {
     const d = parsePage(html).sections[0]!.documents[0]!;
     expect(d.models).toEqual(["https://www.onrc.ro/templates/site/formulare/model%20declaratie%20PFA%20SEDIU.docx"]);
     expect(d.details).toEqual([]);
+  });
+
+  it("keeps an item required when it only states its case, and conditional under Dacă este cazul or after those words", () => {
+    const html = page(
+      "<h3>Documente necesare</h3><ol><li>La desfiinţare, hotărârea</li><li>Dacă este cazul,<ul><li>La înfiinţare, avizul</li></ul></li><li>Procura</li><li>Dacă este cazul actul adiţional</li></ol>",
+    );
+    expect(parsePage(html).sections[0]!.documents.map((d) => [d.text, d.condition, d.case])).toEqual([
+      ["La desfiinţare, hotărârea", "dupa-caz", "La desfiinţare"],
+      ["La înfiinţare, avizul", "daca-este-cazul", "La înfiinţare"],
+      ["Procura", "always", undefined],
+      ["Actul adiţional", "daca-este-cazul", undefined],
+    ]);
+  });
+
+  it("reads a După caz list, as an item with a sublist or as a paragraph before a list", () => {
+    const html = page(
+      "<h3>Documente necesare</h3><ol><li>După caz:<ul><li>specimenul</li></ul></li><li>Dacă este cazul:<ul><li>După caz:<ul><li>mandatul</li></ul></li></ul></li></ol><p>După caz:</p><ol><li>actul</li></ol>",
+    );
+    expect(parsePage(html).sections[0]!.documents.map((d) => [d.text, d.condition])).toEqual([
+      ["specimenul", "dupa-caz"],
+      ["mandatul", "daca-este-cazul"],
+      ["actul", "dupa-caz"],
+    ]);
   });
 
   it("reads the conditions: a Dacă este cazul list, După caz, and a stated case", () => {

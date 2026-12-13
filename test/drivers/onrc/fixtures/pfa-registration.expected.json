@@ -169,7 +169,7 @@
         },
         {
           "text": "În cazul în care cererea de înregistrare este semnată de persoana împuternicită, se va depune și declarația pe proprie răspundere dată sub semnătură privată de titularul PFA, din care să rezulte că acesta îndeplinește condițiile legale privind deținerea și exercitarea acestei calități",
-          "condition": "daca-este-cazul",
+          "condition": "dupa-caz",
           "case": "În cazul în care cererea de înregistrare este semnată de persoana împuternicită",
           "forms": [],
           "details": [],

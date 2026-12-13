@@ -35,12 +35,14 @@ export async function rowsOf(dataDir: string): Promise<Row[]> {
   for (const v of all) byPath.set(v.path, [...(byPath.get(v.path) ?? []), v]);
   const rows: Row[] = [];
   for (const vs of byPath.values()) {
-    // A rewrite with the same content (only the day read or the address differs) is not a new version.
+    // A rewrite with the same content (only the day read or the address differs) is not a new version,
+    // and neither is another reading of the same copy (a fix to the reader): it corrects the one held.
     const kept: Array<{ v: Version; unit: Unit }> = [];
     for (const v of vs) {
       const unit = readUnit(blobs.get(v.blob)!);
       const last = kept[kept.length - 1];
-      if (!last || contentKey(last.unit) !== contentKey(unit)) kept.push({ v, unit });
+      if (last && last.unit.observedAt === unit.observedAt && last.unit.readFrom === unit.readFrom) kept[kept.length - 1] = { v, unit };
+      else if (!last || contentKey(last.unit) !== contentKey(unit)) kept.push({ v, unit });
     }
     // The last version of a path that the history closed was removed from the repo: replaced the day of the commit that removed it.
     const removed = vs[vs.length - 1]!.validTo;

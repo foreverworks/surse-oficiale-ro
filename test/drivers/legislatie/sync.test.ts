@@ -76,6 +76,18 @@ describe("syncActs", () => {
     expect(log(dir).slice(0, 4).map((l) => l.split("|")[1]!.split(":")[0])).toEqual(["Legea", "Codul", "Legea", "Codul"]);
   });
 
+  it("tries a page again after a 520 and completes", async () => {
+    let failed = false;
+    const page = async (id: number) => {
+      if (!failed) {
+        failed = true;
+        throw Object.assign(new Error("the Portal Legislativ rejected GET: 520"), { error: { kind: "api", status: 520 } });
+      }
+      return String(id);
+    };
+    expect(await syncActs(ctx(dataRepo()), deps({ page }))).toEqual({ publish: true, problems: [], commits: 2 });
+  });
+
   it("holds the config back when the portal fails, and keeps what it committed", async () => {
     const dir = dataRepo();
     const flaky = deps({ page: async (id) => { if (id === 11) throw new Error("portal down"); return String(id); } });

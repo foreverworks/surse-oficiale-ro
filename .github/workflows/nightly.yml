@@ -9,6 +9,15 @@ name: nightly
 # that are fine still publish.
 on:
   workflow_dispatch:
+    inputs:
+      onrc_reread:
+        description: After a fix to the onrc reader, read again the archive copies the held units came from
+        type: boolean
+        default: false
+      onrc_accept_changes:
+        description: Let the onrc change budget's holds pass, once the changes have been read and judged right
+        type: boolean
+        default: false
   schedule:
     - cron: "47 5 * * *"
   push:
@@ -90,6 +99,8 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          ONRC_REREAD: ${{ inputs.onrc_reread && '1' || '' }}
+          ONRC_ACCEPT_CHANGES: ${{ inputs.onrc_accept_changes && '1' || '' }}
           SYNC_BUDGET_SECONDS: "7200"
           EMBED_BUDGET_SECONDS: "3600"
           RERANK: ${{ steps.golden.outputs.changed }}

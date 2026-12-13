@@ -150,7 +150,7 @@ a reader does not need any other service to know which acts `legislatie` covers.
 | `read_from` | string | The URL actually read: the onrc.ro page, or the Internet Archive snapshot of it |
 | `observed_at` | date | The day this version was seen on the page: the night of a live read, the snapshot's day for a page read from the archive |
 | `replaced_at` | date, null | The `observed_at` of the next version; null for the current one |
-| `documents` | string (JSON) | The documents asked for: `[{text, condition, case?, forms: [{code?, label, url, file?}], details: [url], models: [url]}]`, where `condition` is `always`, `dupa-caz` or `daca-este-cazul` |
+| `documents` | string (JSON) | The documents asked for: `[{text, condition, case?, forms: [{code?, label, url, file?}], details: [url], models: [url]}]`, where `condition` is `always` (every filing), `dupa-caz` (needed in the case at hand: the one `case` names, such as "La înfiinţare", or the one the page's "După caz" leaves open) or `daca-este-cazul` (the page lists it under "Dacă este cazul": the filer says whether it applies) |
 | `fees` | list of string | The fees the page lists |
 | `legal_basis` | list of string | The legal basis the page cites |
 | `notes` | list of string | The page's other notes |
