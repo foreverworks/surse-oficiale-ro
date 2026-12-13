@@ -1,0 +1,275 @@
+{
+  "questions": "01d4d76fd5b0bcc7bec297a21da174079f4a17bd3f28daf82f39061c220f0a87",
+  "vector": {
+    "hit1": 0.6923,
+    "hit3": 0.8308,
+    "mrr10": 0.7693
+  },
+  "rerank": {
+    "hit1": 0.9385,
+    "hit3": 0.9385,
+    "mrr10": 0.9423
+  },
+  "ranks": {
+    "q01": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q02": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q03": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q04": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q05": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q06": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q07": {
+      "vector": 3,
+      "rerank": 1
+    },
+    "q08": {
+      "vector": 3,
+      "rerank": 1
+    },
+    "q09": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q10": {
+      "vector": 2,
+      "rerank": 1
+    },
+    "q11": {
+      "vector": 9,
+      "rerank": 1
+    },
+    "q12": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q13": {
+      "vector": 2,
+      "rerank": 1
+    },
+    "q14": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q15": {
+      "vector": 14,
+      "rerank": 1
+    },
+    "q16": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q17": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q18": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q19": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q20": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q21": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q22": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q23": {
+      "vector": 8,
+      "rerank": 1
+    },
+    "q24": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q25": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q26": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q27": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q28": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q29": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q30": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q31": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q32": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q33": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q34": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q35": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q36": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q37": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q38": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q39": {
+      "vector": 6,
+      "rerank": 1
+    },
+    "q40": {
+      "vector": 2,
+      "rerank": 1
+    },
+    "q41": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q42": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q43": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q44": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q45": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q46": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q47": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q48": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q49": {
+      "vector": 4,
+      "rerank": 1
+    },
+    "q50": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q51": {
+      "vector": 4,
+      "rerank": 1
+    },
+    "q52": {
+      "vector": 3,
+      "rerank": 4
+    },
+    "q53": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q54": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q55": {
+      "vector": 8,
+      "rerank": 1
+    },
+    "q56": {
+      "vector": 2,
+      "rerank": 1
+    },
+    "q57": {
+      "vector": 7,
+      "rerank": 1
+    },
+    "q58": {
+      "vector": null,
+      "rerank": null
+    },
+    "q59": {
+      "vector": 2,
+      "rerank": 1
+    },
+    "q60": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q61": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q62": {
+      "vector": null,
+      "rerank": null
+    },
+    "q63": {
+      "vector": 1,
+      "rerank": 1
+    },
+    "q64": {
+      "vector": 3,
+      "rerank": 1
+    },
+    "q65": {
+      "vector": null,
+      "rerank": null
+    }
+  }
+}

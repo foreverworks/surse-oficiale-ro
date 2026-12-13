@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "legislatie-egress",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  // The portal refuses GitHub's hosted runners (US Azure). Run the Worker, and so its
+  // outbound fetches, in Frankfurt. GET /__where reports where a request really ran.
+  "placement": { "mode": "targeted", "region": "aws:eu-central-1" },
+  // 30 requests a minute (one every 2 s) is the pace the portal tolerates.
+  "ratelimits": [{ "name": "LIMITER", "namespace_id": "4601", "simple": { "limit": 30, "period": 60 } }],
+  "observability": { "enabled": false }
+}

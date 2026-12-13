@@ -1,0 +1,99 @@
+name: nightly
+
+# Every night: each driver reads its source and commits what changed to the data repo
+# (foreverworks/surse-oficiale-ro-data), then the Hugging Face dataset is rebuilt from it. A push to
+# main rebuilds the dataset too. An outside scheduler dispatches it at 03:17 Bucharest time
+# (GitHub's own cron runs hours late); the cron below is only the fallback. No pull_request trigger,
+# so a fork never sees the secrets. A run fails when a driver reports a problem (a source cannot be
+# reached, the parser or a check refuses what it read) or the golden questions fail; the drivers
+# that are fine still publish.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "47 5 * * *"
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'foreverworks/surse-oficiale-ro'
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run check
+
+      # The portal client and parser are the legislatie server's, built at the commit .mcps-ref names.
+      - name: Build the legislatie parser
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/foreverworks/mcps vendor/mcps
+          git -C vendor/mcps checkout --quiet "$(cat .mcps-ref)"
+          npm --prefix vendor/mcps ci --ignore-scripts --no-audit --no-fund
+          npm --prefix vendor/mcps run build -w packages/mcp-kit -w servers/legislatie
+
+      # The data repo, with its full history: the export reads it, and the run pushes its new commits.
+      # Checked out after every install, so no dependency's install script runs while the deploy key is on disk.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: foreverworks/surse-oficiale-ro-data
+          ref: main
+          path: data
+          fetch-depth: 0
+          ssh-key: ${{ secrets.DATA_DEPLOY_KEY }}
+
+      # The reranker reads every candidate's text on every call, so the golden questions are reranked
+      # only when there is something new to measure: a new dataset on the Hub (the run knows), or a
+      # push that changed the questions, the baseline or the code that measures them.
+      - id: golden
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          changed=false
+          if [ "${{ github.event_name }}" = push ] && ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then changed=true
+          elif [ "${{ github.event_name }}" = push ] && [ -n "$(git diff --name-only "$BEFORE" HEAD -- golden src/pipeline/golden.ts src/pipeline/verify.ts src/pipeline/workers-ai.ts)" ]; then changed=true
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+      # The questions' vectors, kept between runs: an unchanged set embeds nothing.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/golden-vectors.json
+          key: golden-vectors-${{ hashFiles('golden/questions.jsonl') }}
+          restore-keys: golden-vectors-
+
+      # Syncs every driver, pushes the data repo's new commits to its main (before the dataset is built,
+      # so the commit the dataset is tagged with exists there; the run never rebases, since nothing
+      # else writes to the data repo), builds and uploads the dataset, and asks the golden questions.
+      - name: Run the nightly
+        env:
+          DATA_DIR: data
+          DATA_PUSH: "true"
+          EGRESS_URL: ${{ secrets.EGRESS_URL }}
+          EGRESS_TOKEN: ${{ secrets.EGRESS_TOKEN }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SYNC_BUDGET_SECONDS: "7200"
+          EMBED_BUDGET_SECONDS: "3600"
+          RERANK: ${{ steps.golden.outputs.changed }}
+        run: |
+          git -C data config user.name "github-actions[bot]"
+          git -C data config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          node src/nightly.ts

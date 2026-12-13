@@ -1,0 +1,194 @@
+---
+license: cc-by-4.0
+language:
+  - ro
+pretty_name: Surse oficiale RO, official Romanian sources, versioned
+tags:
+  - legal
+  - romania
+  - legislation
+  - company-registration
+task_categories:
+  - text-retrieval
+size_categories:
+  - 10K<n<100K
+configs:
+  - config_name: legislatie
+    data_files: legislatie/articles.parquet
+    default: true
+  - config_name: legislatie-embeddings
+    data_files: legislatie/embeddings-bge-m3.parquet
+  - config_name: onrc
+    data_files: onrc/requirements.parquet
+  - config_name: onrc-embeddings
+    data_files: onrc/embeddings-bge-m3.parquet
+---
+
+# Surse oficiale RO
+
+Official Romanian sources, read every night, kept with their history, and published here as
+Parquet with a dense embedding of every text (BGE-M3). Two sources so far, each its own config:
+
+- `legislatie`: Romanian legislation, consolidated, article by article, with the dates each version
+  was in force.
+- `onrc`: what the trade register (ONRC) asks of a company for each operation: the documents, the
+  fees and the legal basis, with the versions it had over time.
+
+Each source has a config with its texts and a config with the embeddings of those texts:
+`legislatie` and `legislatie-embeddings`, `onrc` and `onrc-embeddings`.
+
+The data is built every night from the Git repository
+[foreverworks/surse-oficiale-ro-data](https://github.com/foreverworks/surse-oficiale-ro-data),
+which keeps one Markdown file per unit and one commit per change, and is written only by the
+nightly run of [foreverworks/surse-oficiale-ro](https://github.com/foreverworks/surse-oficiale-ro).
+The data repository is the source; this dataset is derived from it and can be rebuilt from it at
+any time. This revision was built from commit `{{GIT_SHA}}` of the data repository, and every
+revision carries a tag named after the commit it was built from.
+
+This dataset was called `foreverworks/legislatie-ro`; the old name redirects here. The files that
+dataset kept at its root (`articles.parquet`, `embeddings-bge-m3.parquet`) are now
+`legislatie/articles.parquet` and `legislatie/embeddings-bge-m3.parquet`, and the `articles` and
+`embeddings-bge-m3` configs are `legislatie` and `legislatie-embeddings`.
+
+## Legislation (`legislatie`)
+
+The consolidated text in force of these acts, one row per version of each article (or numbered
+point, or annex):
+
+- the codes: the Fiscal Code and its
+  methodological norms, the Fiscal Procedure Code, the Civil Code, the Civil Procedure Code, the
+  Penal Code, the Criminal Procedure Code, the Labour Code, the Administrative Code, the Customs
+  Code, the Insolvency Code and the Constitution (which has no consolidations: it is one version);
+- Legea nr. 265/2022 privind registrul comerțului, and the methodological norms of Legea
+  265/2022 where the portal has them;
+- Legea societăților nr. 31/1990;
+- Legea nr. 196/2018 privind asociațiile de proprietari;
+- OUG nr. 44/2008 (PFA, II, IF).
+
+The texts come from the Ministry of Justice's Portal Legislativ,
+[legislatie.just.ro](https://legislatie.just.ro). A consolidated text is a working document: only
+the publication in the Monitorul Oficial al României is authentic. Check anything that matters
+against the official publication.
+
+## Trade register requirements (`onrc`)
+
+What ONRC (the National Trade Register Office, [onrc.ro](https://www.onrc.ro)) asks for each
+operation on a company (`entity`: `srl`, `pfa`, `ii`; `operation`: a registration, a change, a
+closure ...). One row per version of the page that describes an operation: when ONRC changes it,
+the next night adds a version and closes the previous one.
+
+The pages come from onrc.ro. When the live page cannot be read (maintenance, a changed
+layout), the nightly run does not publish a guess: it leaves this config as it was, and
+`read_from` says where each version was read when it was read from an Internet Archive
+snapshot instead of the live site.
+
+## License
+
+The dataset (its structure, metadata, history and embeddings) is published under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The legal texts themselves are not
+protected by copyright: Law 8/1996 on copyright, art. 9 letter b, excludes official texts of a
+legislative nature and their official translations. The pages of onrc.ro are an official
+institution's own description of what it requires; each row names its page in `source_url`, and
+the text is a reading of it, not the official publication.
+
+## Files
+
+### `legislatie/articles.parquet`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `code` | string | The act's key, e.g. `cod-fiscal`, `legea-265-2022` |
+| `kind` | string | `article`, `point` (a numbered point of a set of norms) or `annex` |
+| `article` | string | The unit's reference: an article's number (`291`, `6^1`), a point's (`37`), an annex's label |
+| `path` | list of string | The unit's place in the act, outermost first (title, chapter, section) |
+| `valid_from` | date | The day this version came into force |
+| `valid_to` | date, null | The day the next version (or the repeal) came into force; null while in force |
+| `title` | string | The title line, e.g. `Articolul 291 - Cotele` |
+| `text` | string | The title line, a blank line, then the text as the portal gives it |
+| `notes` | list of string | The portal's notes on the unit: amendments, reproduced texts |
+| `sha256` | string | SHA-256 of `text` (UTF-8), the key into the embeddings |
+| `source_url` | string | The portal page of the consolidation that gave the article this text |
+| `git_commit` | string | The commit of the data repository that wrote this version |
+| `file` | string | The unit's file in the data repository, e.g. `legislatie/cod-fiscal/art-291.md`: a stable id for the unit across its versions |
+
+### `onrc/requirements.parquet`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `entity` | string | `srl`, `pfa` or `ii` |
+| `operation` | string | The operation the page describes |
+| `title` | string | The page's title |
+| `source_url` | string | The ONRC page the requirements are about |
+| `read_from` | string | The URL actually read: the onrc.ro page, or the Internet Archive snapshot of it |
+| `observed_at` | date | The first night this version was seen on the page |
+| `replaced_at` | date, null | The night the next version was seen; null for the current one |
+| `documents` | string (JSON) | The documents asked for: `[{text, condition, case?, forms: [{code?, label, url, file?}], details: [url], models: [url]}]`, where `condition` is `always`, `dupa-caz` or `daca-este-cazul` |
+| `fees` | list of string | The fees the page lists |
+| `legal_basis` | list of string | The legal basis the page cites |
+| `notes` | list of string | The page's other notes |
+| `text` | string | The whole page as Markdown |
+| `sha256` | string | SHA-256 of `text` (UTF-8), the key into the embeddings |
+| `git_commit` | string | The commit of the data repository that wrote this version |
+| `file` | string | The unit's file in the data repository, e.g. `onrc/srl/infiintare.md` |
+
+`observed_at` is when this reading saw the version, not when ONRC published it: ONRC pages carry
+no date of their own.
+
+### `legislatie/embeddings-bge-m3.parquet` and `onrc/embeddings-bge-m3.parquet`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `chunk_id` | string | `<sha256>:<chunk>` |
+| `sha256` | string | The text the chunk belongs to (`sha256` of the texts file) |
+| `chunk` | int | The chunk's position in the text, from 0 |
+| `start`, `end` | int | Character offsets of the chunk in the text |
+| `vector` | float[1024] | The chunk's dense embedding |
+
+Texts up to 2,000 characters are embedded whole. Longer ones are cut at paragraph breaks into
+pieces of at most 2,000 characters, and each piece after the first is embedded with the text's
+first line in front of it. The model is [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3), run as
+Cloudflare Workers AI's `@cf/baai/bge-m3`: dense output (CLS pooling), L2-normalised. Embed a
+question with BGE-M3 the same way and compare with a dot product.
+
+## Querying
+
+The articles in force today, with DuckDB:
+
+```sql
+SELECT code, article, text
+FROM 'hf://datasets/foreverworks/surse-oficiale-ro/legislatie/articles.parquet'
+WHERE code = 'cod-fiscal' AND article = '291' AND valid_to IS NULL;
+```
+
+An article as it read on a given day:
+
+```sql
+SELECT text FROM 'hf://datasets/foreverworks/surse-oficiale-ro/legislatie/articles.parquet'
+WHERE code = 'cod-fiscal' AND article = '291'
+  AND valid_from <= DATE '2024-06-01' AND (valid_to IS NULL OR valid_to > DATE '2024-06-01');
+```
+
+What ONRC currently asks for to register an SRL:
+
+```sql
+SELECT operation, title, documents, fees
+FROM 'hf://datasets/foreverworks/surse-oficiale-ro/onrc/requirements.parquet'
+WHERE entity = 'srl' AND replaced_at IS NULL;
+```
+
+Semantic search over the legislation: embed the question with BGE-M3, then rank the chunks of the
+texts in force.
+
+```python
+from sentence_transformers import SentenceTransformer
+import duckdb
+
+q = SentenceTransformer("BAAI/bge-m3").encode("Care este cota standard de TVA?", normalize_embeddings=True).tolist()
+duckdb.sql(f"""
+  SELECT a.code, a.article, array_cosine_similarity(e.vector::FLOAT[1024], {q}::FLOAT[1024]) AS score
+  FROM 'hf://datasets/foreverworks/surse-oficiale-ro/legislatie/embeddings-bge-m3.parquet' e
+  JOIN 'hf://datasets/foreverworks/surse-oficiale-ro/legislatie/articles.parquet' a USING (sha256)
+  WHERE a.valid_to IS NULL
+  ORDER BY score DESC LIMIT 5
+""").show()
+```

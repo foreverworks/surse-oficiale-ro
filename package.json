@@ -1,0 +1,23 @@
+{
+  "name": "surse-oficiale-ro",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "check": "tsc --noEmit && vitest run",
+    "nightly": "node src/nightly.ts",
+    "dry-run": "DRY_RUN=true node src/nightly.ts",
+    "verify": "node src/pipeline/verify.ts"
+  },
+  "dependencies": {
+    "@duckdb/node-api": "2.0.1-r.1",
+    "@huggingface/hub": "2.18.1"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}
