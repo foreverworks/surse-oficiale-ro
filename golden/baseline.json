@@ -1,14 +1,14 @@
 {
-  "questions": "01d4d76fd5b0bcc7bec297a21da174079f4a17bd3f28daf82f39061c220f0a87",
+  "questions": "bcefcff2a8561f8728a57a15430099459f35aed1d4b6fc169e82abe90a6e440a",
   "vector": {
-    "hit1": 0.6923,
-    "hit3": 0.8308,
-    "mrr10": 0.7693
+    "hit1": 0.697,
+    "hit3": 0.8333,
+    "mrr10": 0.7726
   },
   "rerank": {
-    "hit1": 0.9385,
-    "hit3": 0.9385,
-    "mrr10": 0.9423
+    "hit1": 0.9394,
+    "hit3": 0.9394,
+    "mrr10": 0.9432
   },
   "ranks": {
     "q01": {
@@ -100,7 +100,7 @@
       "rerank": 1
     },
     "q23": {
-      "vector": 8,
+      "vector": 9,
       "rerank": 1
     },
     "q24": {
@@ -270,6 +270,10 @@
     "q65": {
       "vector": null,
       "rerank": null
+    },
+    "q66": {
+      "vector": 1,
+      "rerank": 1
     }
   }
 }
