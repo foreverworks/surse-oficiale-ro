@@ -68,7 +68,8 @@ export function unitFile(u: Pick<Unit, "kind" | "article" | "path">): string {
   return `pct-${[...u.path.map(slug), ref].filter((p) => p !== "").join("-")}.md`;
 }
 
-function frontMatter(fields: Array<[string, unknown]>): string {
+/** The front matter block: one `key: <JSON value>` line per field (JSON is valid YAML). */
+export function frontMatter(fields: Array<[string, unknown]>): string {
   return ["---", ...fields.map(([k, v]) => `${k}: ${JSON.stringify(v)}`), "---"].join("\n");
 }
 

@@ -25,8 +25,8 @@ legislatie/<act>/art-<n>.md        an article
 legislatie/<act>/pct-<..>-<n>.md   a numbered point of a set of norms, named by its title, chapter and section
 legislatie/<act>/anexa-<n>.md      an annex
 onrc/<entity>/<operation>.md       what ONRC asks for an operation (entity: srl, pfa, ii)
-onrc/raw/<page>.md                 the pages as read, before they are interpreted
-onrc/forms/<file>                  the forms the pages link to
+onrc/raw/<page>.md                 the body of each page as read, as Markdown, before it is interpreted
+onrc/forms/<file>                  the forms and models the pages link to, by their file name
 ```
 
 ### `legislatie/`
@@ -62,10 +62,26 @@ Monitorul Oficial al României is authentic.
 ### `onrc/`
 
 What the National Trade Register Office asks for each operation on a company, from onrc.ro.
-A commit is made when a page's content changes. `observed_at` in the dataset is the night the
-change was seen: ONRC pages carry no date of their own, so a change is dated when it was seen, not
-when ONRC made it. `since` in `legislatie/` is the opposite: the day the law's own text came into
-force, whatever night it was read.
+One unit file per entity type and operation (`srl`, `pfa`, `ii`; for example
+`onrc/srl/sedii-secundare.md`). Its front matter holds the page as data (`source`, `read_from`,
+`observed_at`, the documents with their forms and conditions, fees, legal basis, notes) and its
+body reads the same as Markdown, with the text of each detail article quoted under the document
+it explains. `onrc/raw/` holds the body of each page as read, named after the page's address
+(`mentiuni-persoane-juridice-infiintarea-sau-desfiintarea-de-sedii-secundare.md`); a page for
+both PFA and II serves both. `onrc/forms/` holds the forms and models as downloaded.
+
+One commit a night when anything changed, dated that night. A rewrite that only changes
+`observed_at` or `read_from` is not a change and makes no commit. When onrc.ro cannot be read
+(it answers 200 with a maintenance page), the page is read from the newest Internet Archive
+snapshot that passes the same checks, if that is newer than the held unit: `read_from` names the
+snapshot and `observed_at` is its day. A link with no capture in the archive stays listed in a
+unit read that way, without its text or file; on a live read it fails the unit instead. A night
+that would lose more than half of a unit's documents, or change more than a quarter of the
+units, commits nothing and fails the run.
+
+`observed_at` in the dataset is the day a page was seen like that: ONRC pages carry no date of
+their own, so a change is dated when it was seen, not when ONRC made it. `since` in `legislatie/`
+is the opposite: the day the law's own text came into force, whatever night it was read.
 
 ## License
 

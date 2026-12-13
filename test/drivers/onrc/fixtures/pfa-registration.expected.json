@@ -1,0 +1,182 @@
+{
+  "source": "https://www.onrc.ro/index.php/ro/inmatriculari/persoane-fizice/persoane-fizice-autorizate-pfa",
+  "snapshot": "20260716080819",
+  "title": "Documentele necesare pentru înregistrarea în registrul comerţului, înregistrarea fiscală şi autorizarea funcţionării a persoanei fizice autorizate",
+  "sections": [
+    {
+      "label": "Operaţiuni prealabile",
+      "documents": [
+        {
+          "text": "Cererea de verificare disponibilitate şi rezervare denumire firmă (original)",
+          "condition": "always",
+          "forms": [
+            {
+              "code": "11-10-181",
+              "label": "Cerere verificare disponibilitate şi/sau rezervare firmă persoane juridice",
+              "url": "https://www.onrc.ro/templates/site/formulare/11-10-181.pdf"
+            }
+          ],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/inmatriculari/operatiuni-prealabile/verificare-si-rezervare-pfa-ii-if"
+          ],
+          "models": []
+        }
+      ]
+    },
+    {
+      "label": "Înregistrare",
+      "documents": [
+        {
+          "text": "Cererea de înregistrare, original",
+          "condition": "always",
+          "forms": [
+            {
+              "code": "11-10-180",
+              "label": "Cerere de înregistrare - persoane fizice",
+              "url": "https://www.onrc.ro/templates/site/formulare/11-10-180.pdf"
+            }
+          ],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/inmatriculari/persoane-fizice/persoane-fizice-autorizate-pfa?id=1367"
+          ],
+          "models": []
+        },
+        {
+          "text": "Anexa privind înregistrarea fiscală",
+          "condition": "always",
+          "forms": [
+            {
+              "label": "Cerere de înregistrare fiscală",
+              "url": "https://www.onrc.ro/templates/site/formulare/anexa_1_inregistrare_fiscala.pdf"
+            },
+            {
+              "label": "instrucțiuni de completare a formularului \"Cerere de înregistrare fiscală",
+              "url": "https://www.onrc.ro/templates/site/formulare/instructiuni%20de%20compl.%20cerere%20de%20inr.%20fiscala.pdf"
+            }
+          ],
+          "details": [],
+          "models": []
+        },
+        {
+          "text": "Declaraţia-tip pe propria răspundere cu privire la îndeplinirea condițiilor de funcționare/desfășurare a activității pentru sediul profesional și/sau sedii secundare sau, după caz, la terți",
+          "condition": "always",
+          "forms": [
+            {
+              "code": "11-10-141",
+              "label": "Declaraţie pe propria răspundere privind îndeplinirea condițiilor de funcționare/desfășurare a activității",
+              "url": "https://www.onrc.ro/templates/site/formulare/11-10-141.pdf"
+            }
+          ],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/inmatriculari/persoane-fizice/persoane-fizice-autorizate-pfa?id=1352"
+          ],
+          "models": []
+        },
+        {
+          "text": "Dovada verificării disponibilităţii şi rezervării denumirii firmei, în original",
+          "condition": "always",
+          "forms": [],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/inmatriculari/persoane-fizice/persoane-fizice-autorizate-pfa?id=1152"
+          ],
+          "models": []
+        },
+        {
+          "text": "Actul de identitate al titularului PFA (în copie certificată olograf de către titular privind conformitatea cu originalul)",
+          "condition": "always",
+          "forms": [],
+          "details": [],
+          "models": []
+        },
+        {
+          "text": "Dovada care atestă dreptul de folosință asupra sediului profesional și, dacă este cazul, înscrisul care atestă dreptul de folosință asupra spațiului cu destinație de punct de lucru",
+          "condition": "always",
+          "forms": [],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/inmatriculari/persoane-fizice/persoane-fizice-autorizate-pfa?id=1153"
+          ],
+          "models": []
+        },
+        {
+          "text": "Verificarea unicităţii calităţii de persoană fizică autorizată/titular al întreprinderii individuale/reprezentant al întreprinderii familiale, obţinută prin grija personalului ORCT",
+          "condition": "always",
+          "forms": [],
+          "details": [],
+          "models": []
+        },
+        {
+          "text": "Informaţiile din cazierul fiscal, în original",
+          "condition": "always",
+          "forms": [],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/inmatriculari/persoane-fizice/persoane-fizice-autorizate-pfa?id=1179"
+          ],
+          "models": []
+        },
+        {
+          "text": "avizul asociaţiei de proprietari privind schimbarea destinaţiei imobilelor colective cu regim de locuinţă, prevăzut de Legea nr. 196/2018 (completat pe formular-tip - original)",
+          "condition": "daca-este-cazul",
+          "forms": [
+            {
+              "code": "11-10-160",
+              "label": "Aviz / Accept asociaţie de proprietari / locatari (L. 196/2018)",
+              "url": "https://www.onrc.ro/templates/site/formulare/11-10-160.pdf"
+            }
+          ],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/inmatriculari/persoane-fizice/persoane-fizice-autorizate-pfa?id=1380"
+          ],
+          "models": []
+        },
+        {
+          "text": "Art. 7^1 din OUG nr. 44/2008: Declaraţia persoanei fizică titulară a persoanei fizice autorizate, că soţia/soţul participă în mod obişnuit la activitatea desfăşurată de persoana fizică autorizată, în original",
+          "condition": "daca-este-cazul",
+          "forms": [
+            {
+              "label": "Declarație de participare soț - soție",
+              "url": "https://www.onrc.ro/templates/site/formulare/declaratie%20de%20participare%20sot%20-%20sotie.doc"
+            }
+          ],
+          "details": [],
+          "models": []
+        },
+        {
+          "text": "declarație pe propria răspundere privind patrimoniul de afectațiune, în original",
+          "condition": "daca-este-cazul",
+          "forms": [],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/inmatriculari/persoane-fizice/persoane-fizice-autorizate-pfa?id=1520"
+          ],
+          "models": []
+        },
+        {
+          "text": "copii certificate olograf de pe documentele care atestă pregătirea profesională, dacă aceasta este cerută, potrivit unor prevederi legale speciale",
+          "condition": "daca-este-cazul",
+          "forms": [],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/inmatriculari/persoane-fizice/persoane-fizice-autorizate-pfa?id=20"
+          ],
+          "models": []
+        },
+        {
+          "text": "dovada privind împuternicirea persoanei desemnate să îndeplinească formalitățile legale (original)",
+          "condition": "daca-este-cazul",
+          "forms": [],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/inmatriculari/persoane-fizice/persoane-fizice-autorizate-pfa?id=1154"
+          ],
+          "models": []
+        },
+        {
+          "text": "În cazul în care cererea de înregistrare este semnată de persoana împuternicită, se va depune și declarația pe proprie răspundere dată sub semnătură privată de titularul PFA, din care să rezulte că acesta îndeplinește condițiile legale privind deținerea și exercitarea acestei calități",
+          "condition": "daca-este-cazul",
+          "case": "În cazul în care cererea de înregistrare este semnată de persoana împuternicită",
+          "forms": [],
+          "details": [],
+          "models": []
+        }
+      ]
+    }
+  ],
+  "fees": []
+}

@@ -1,0 +1,291 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Net } from "../../../src/drivers/onrc/source.ts";
+import { readUnit } from "../../../src/drivers/onrc/unit.ts";
+import { BASE, GOOD, MAINTENANCE, MOD, OPS, PFA, SEDII, TOKEN, harness, type Harness } from "./world.ts";
+
+let h: Harness;
+afterEach(() => h?.cleanup());
+
+const commits = (h: Harness) => h.git("log", "--format=%H").split("\n").filter(Boolean);
+const unit = (h: Harness, rel: string) => readUnit(h.read(rel));
+
+describe("a night on which onrc.ro shows the maintenance page", () => {
+  it("publishes nothing and commits nothing when the archive has nothing usable either", async () => {
+    h = harness();
+    // onrc.ro answers 200 with the 374-byte page, and so does every archived copy of it.
+    for (const p of Object.keys(h.w.captures)) h.w.captures[p] = [{ ts: "20261110000000", html: MAINTENANCE, length: 25000 }];
+    expect(Buffer.byteLength(MAINTENANCE)).toBe(374);
+    const r = await h.run("2026-12-13");
+    expect(r.publish).toBe(false);
+    expect(r.commits).toBe(0);
+    expect(r.problems).toHaveLength(3);
+    for (const p of r.problems) expect(p).toMatch(/not readable on onrc\.ro \(no article body \(HTTP 200, 374 bytes\)\) nor in the Internet Archive/);
+    expect(existsSync(join(h.dir, "onrc"))).toBe(false);
+    expect(() => h.git("rev-parse", "HEAD")).toThrow();
+  });
+
+  it("publishes nothing when the archive is unreachable", async () => {
+    h = harness();
+    h.w.captures = {};
+    const r = await h.run("2026-12-13");
+    expect(r).toMatchObject({ publish: false, commits: 0 });
+    expect(r.problems).toHaveLength(3);
+    expect(existsSync(join(h.dir, "onrc"))).toBe(false);
+  });
+
+  it("falls back to the newest archive snapshot that passes, with a warning and no problem", async () => {
+    h = harness();
+    const r = await h.run("2026-12-13");
+    // The newest capture is a 790-byte rejection page: it is skipped, the dated copy is read.
+    expect(r.publish).toBe(true);
+    expect(r.commits).toBe(1);
+    expect(r.problems).toEqual([]);
+    expect(h.log.filter((l) => l.startsWith("warning: ") && l.includes("read from the Internet Archive snapshot")).length).toBe(3);
+    expect(h.log.join("\n")).toContain("read from the Internet Archive snapshot 20261108161914");
+    const u = unit(h, "onrc/srl/sedii-secundare.md");
+    expect(u.observedAt).toBe("2026-11-08");
+    expect(u.readFrom).toBe(`https://web.archive.org/web/20261108161914id_/https://www.onrc.ro${SEDII}`);
+    expect(u.source).toBe(`https://www.onrc.ro${SEDII}`);
+    expect(u.documents).toHaveLength(9);
+  });
+
+  it("lists the owners' association aviz with its condition, form, source and observed_at", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    const file = h.read("onrc/srl/sedii-secundare.md");
+    const u = readUnit(file);
+    const aviz = u.documents.find((d) => d.text.startsWith("avizul asociaţiei de proprietari"))!;
+    expect(aviz).toMatchObject({ condition: "daca-este-cazul", forms: [{ code: "11-10-160", url: "https://www.onrc.ro/templates/site/formulare/11-10-160.pdf", file: "onrc/forms/11-10-160.pdf" }] });
+    expect(file).toContain('observed_at: "2026-11-08"');
+    expect(file).toContain(`source: "https://www.onrc.ro${SEDII}"`);
+    expect(u.body).toContain("- Form 11-10-160: Aviz / Accept asociaţie de proprietari / locatari (L. 196/2018)");
+    expect(u.body).toContain("Condition: daca-este-cazul");
+  });
+
+  it("keeps the detail articles with their documents, the raw page and the forms", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    const u = unit(h, "onrc/srl/sedii-secundare.md");
+    expect(u.body).toContain("> Text of the details article ?id=1130");
+    expect(h.read("onrc/raw/mentiuni-persoane-juridice-infiintarea-sau-desfiintarea-de-sedii-secundare.md")).toContain("- avizul asociaţiei de proprietari");
+    expect(readFileSync(join(h.dir, "onrc/forms/11-10-160.pdf"), "latin1")).toBe("%PDF-1.4 fake form");
+    expect(existsSync(join(h.dir, "onrc/forms/hotarare_decizie_aga_asoc_unic_cod_002.rtf"))).toBe(true);
+  });
+
+  it("splits a guide into its units and dates the one commit of the night", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    expect(unit(h, "onrc/pfa/registered-office-change.md").documents).toHaveLength(5);
+    expect(unit(h, "onrc/pfa/activity-change.md").documents[2]!.text).toMatch(/^avizul privind schimbarea destinaţiei/);
+    expect(h.git("log", "-1", "--format=%ad", "--date=short")).toBe("2026-12-13\n");
+    const msg = h.git("log", "-1", "--format=%B");
+    expect(msg).toContain("onrc: 4 units changed on 2026-12-13");
+    expect(msg).toContain("srl/sedii-secundare");
+    expect(msg).not.toMatch(/Co-Authored|Generated/);
+  });
+
+  it("reads every URL through the Worker with the bearer token", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    expect(h.w.requests.length).toBeGreaterThan(10);
+    for (const r of h.w.requests) {
+      expect(r.url.startsWith(`${BASE}/onrc/`) || r.url.startsWith(`${BASE}/archive/`)).toBe(true);
+      expect(r.authorization).toBe(`Bearer ${TOKEN}`);
+    }
+    expect(h.w.requests.some((r) => r.url.startsWith(`${BASE}/archive/cdx?`))).toBe(true);
+    expect(h.w.requests.some((r) => r.url.startsWith(`${BASE}/archive/web/20261108161914id_/https://www.onrc.ro${SEDII}`))).toBe(true);
+  });
+
+  it("changes nothing the next night while the archive holds nothing newer", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    const before = commits(h);
+    const r = await h.run("2026-12-14");
+    expect(r).toMatchObject({ commits: 0, publish: true, problems: [] });
+    expect(commits(h)).toEqual(before);
+    expect(h.log.filter((l) => l.includes("so the unit stays as it is"))).toHaveLength(3);
+  });
+});
+
+describe("an archive that throttles", () => {
+  const throttle = (times: number, slept: number[]) => (net: Net): Net => {
+    let left = times;
+    return {
+      fetch: (async (input: unknown, init?: unknown) => {
+        if (String(input).includes("/archive/web/") && left > 0) {
+          left--;
+          return new Response("slow down", { status: 429 });
+        }
+        return net.fetch(input as string, init as RequestInit);
+      }) as typeof fetch,
+      sleep: async (ms) => void slept.push(ms),
+    };
+  };
+
+  it("waits after a 429 and reads the page on the next try", async () => {
+    const slept: number[] = [];
+    h = harness(OPS, throttle(2, slept));
+    const r = await h.run("2026-12-13");
+    expect(r.commits).toBe(1);
+    expect(slept.filter((ms) => ms === 30_000)).toHaveLength(2);
+  });
+
+  it("gives up on a page the archive keeps throttling, and the run publishes nothing", async () => {
+    const slept: number[] = [];
+    h = harness(OPS, throttle(1000, slept));
+    const r = await h.run("2026-12-13");
+    expect(r).toMatchObject({ publish: false, commits: 0 });
+    expect(r.problems.join("\n")).toContain("HTTP 429");
+    for (const wait of [30_000, 60_000, 90_000, 120_000]) expect(slept).toContain(wait);
+  });
+});
+
+describe("onrc.ro back, a content change and the change budget", () => {
+  it("never commits for observed_at alone", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    const before = commits(h);
+    h.w.live = true;
+    const r = await h.run("2026-12-20");
+    expect(r).toMatchObject({ publish: true, commits: 0, problems: [] });
+    expect(commits(h)).toEqual(before);
+    expect(unit(h, "onrc/srl/sedii-secundare.md").observedAt).toBe("2026-11-08");
+  });
+
+  it("commits a changed note, dated that night, and no other unit", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    h.w.live = true;
+    h.w.liveHtml[SEDII] = GOOD[SEDII]!.html.replace("Prezentul fluturaş constituie", "Prezentul fluturaş a fost actualizat si constituie");
+    const r = await h.run("2026-12-20");
+    expect(r).toMatchObject({ publish: true, commits: 1, problems: [] });
+    expect(h.git("log", "-1", "--format=%ad", "--date=short")).toBe("2026-12-20\n");
+    expect(h.git("log", "-1", "--format=%B")).toContain("Units: srl/sedii-secundare");
+    expect(h.git("show", "--stat", "--format=", "HEAD")).not.toContain("registration");
+    const u = unit(h, "onrc/srl/sedii-secundare.md");
+    expect(u.observedAt).toBe("2026-12-20");
+    expect(u.readFrom).toBe(`https://www.onrc.ro${SEDII}`);
+    expect(u.notes.at(-1)).toContain("a fost actualizat");
+  });
+
+  it("holds the whole config when a unit loses more than half of its documents", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    const before = commits(h);
+    const file = h.read("onrc/srl/sedii-secundare.md");
+    h.w.live = true;
+    h.w.liveHtml[SEDII] = GOOD[SEDII]!.html.replace(/<ol>[\s\S]*?<\/ol>/, "<ol><li>Cererea de înregistrare (original)</li></ol>");
+    h.w.liveHtml[PFA] = GOOD[PFA]!.html.replace("Prezentul fluturaş constituie", "Prezentul fluturaş a fost actualizat si constituie");
+    const r = await h.run("2026-12-20");
+    expect(r.publish).toBe(false);
+    expect(r.commits).toBe(0);
+    expect(r.problems).toHaveLength(1);
+    expect(r.problems[0]).toMatch(/held for the night, nothing committed/);
+    expect(r.problems[0]).toContain("srl/sedii-secundare would go from 9 documents to 1");
+    expect(r.problems[0]).toContain("avizul asociaţiei de proprietari");
+    expect(commits(h)).toEqual(before);
+    expect(h.read("onrc/srl/sedii-secundare.md")).toBe(file);
+    expect(h.git("status", "--porcelain")).toBe("");
+  });
+
+  it("holds the whole config when more than a quarter of the units change in one night", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    const before = commits(h);
+    h.w.live = true;
+    for (const p of [SEDII, MOD]) h.w.liveHtml[p] = GOOD[p]!.html.replace("Prezentul fluturaş constituie", "Prezentul fluturaş a fost actualizat si constituie");
+    const r = await h.run("2026-12-20");
+    expect(r).toMatchObject({ publish: false, commits: 0 });
+    expect(r.problems[0]).toMatch(/3 of 4 units changed in one night/);
+    expect(r.problems[0]).toContain("srl/sedii-secundare, pfa/registered-office-change, pfa/activity-change");
+    expect(commits(h)).toEqual(before);
+    expect(h.git("status", "--porcelain")).toBe("");
+  });
+
+  it("lets a quarter of the units change", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    h.w.live = true;
+    h.w.liveHtml[PFA] = GOOD[PFA]!.html.replace("Prezentul fluturaş constituie", "Prezentul fluturaş a fost actualizat si constituie");
+    expect((await h.run("2026-12-20")).commits).toBe(1);
+  });
+});
+
+describe("a page read from the archive keeps links that have no capture", () => {
+  it("lists a detail with no capture and leaves its text out, with a warning", async () => {
+    h = harness();
+    h.w.missing.add(`${SEDII}?id=1463`);
+    const r = await h.run("2026-12-13");
+    expect(r.problems).toEqual([]);
+    expect(r.commits).toBe(1);
+    const u = unit(h, "onrc/srl/sedii-secundare.md");
+    const url = `https://www.onrc.ro${SEDII}?id=1463`;
+    expect(u.documents.some((d) => d.details.includes(url))).toBe(true);
+    expect(u.body).toContain(`Details: ${url}`);
+    expect(u.body).not.toContain("Text of the details article ?id=1463");
+    expect(u.body).toContain("Text of the details article ?id=1352");
+    expect(h.log.join("\n")).toMatch(/warning: srl\/sedii-secundare read from the archive[\s\S]*detail \S+\?id=1463 does not resolve/);
+  });
+
+  it("lists a form with no capture without its file, with a warning", async () => {
+    h = harness();
+    h.w.missing.add("/templates/site/formulare/11-10-160.pdf");
+    const r = await h.run("2026-12-13");
+    expect(r.problems).toEqual([]);
+    const aviz = unit(h, "onrc/srl/sedii-secundare.md").documents.find((d) => d.text.startsWith("avizul asociaţiei de proprietari"))!;
+    expect(aviz.forms[0]).toMatchObject({ code: "11-10-160", url: "https://www.onrc.ro/templates/site/formulare/11-10-160.pdf" });
+    expect(aviz.forms[0]!.file).toBeUndefined();
+    expect(existsSync(join(h.dir, "onrc/forms/11-10-160.pdf"))).toBe(false);
+    expect(h.log.join("\n")).toContain("form https://www.onrc.ro/templates/site/formulare/11-10-160.pdf does not resolve");
+  });
+
+  it("still fails a form code that is not NN-NN-NNN", async () => {
+    h = harness();
+    h.w.captures[SEDII]![0]!.html = GOOD[SEDII]!.html.replace("/templates/site/formulare/11-10-150.pdf", "/templates/site/formulare/11-10-15.pdf");
+    const r = await h.run("2026-12-13");
+    expect(r.problems.join("\n")).toContain("form code 11-10-15 is not NN-NN-NNN");
+  });
+});
+
+describe("the contract per unit, on a live read", () => {
+  it("leaves a unit uncommitted when a detail link does not resolve, and writes the others", async () => {
+    h = harness();
+    h.w.live = true;
+    h.w.missing.add(`${SEDII}?id=1463`);
+    const r = await h.run("2026-12-13");
+    expect(existsSync(join(h.dir, "onrc/srl/sedii-secundare.md"))).toBe(false);
+    expect(existsSync(join(h.dir, "onrc/pfa/registration.md"))).toBe(true);
+    expect(r.problems.join("\n")).toMatch(/srl\/sedii-secundare: contract not met[\s\S]*detail https:\/\/www\.onrc\.ro\/index\.php\/ro\/mentiuni\/persoane-juridice\/infiintarea-sau-desfiintarea-de-sedii-secundare\?id=1463 does not resolve/);
+    expect(r.commits).toBe(1);
+  });
+
+  it("takes a details article that is missing at one address from the same ?id= at another page", async () => {
+    h = harness();
+    h.w.missing.add(`${SEDII}?id=1352`);
+    const r = await h.run("2026-12-13");
+    expect(unit(h, "onrc/srl/sedii-secundare.md").body).toContain("> Text of the details article ?id=1352");
+    expect(r.problems.join("\n")).not.toContain("contract not met");
+    expect(h.log.join("\n")).toContain("the article ?id=1352 read at another page");
+  });
+
+  it("refuses a form link that answers with an HTML page", async () => {
+    h = harness();
+    h.w.live = true;
+    h.w.missing.add("/templates/site/formulare/11-10-160.pdf");
+    const r = await h.run("2026-12-13");
+    expect(existsSync(join(h.dir, "onrc/srl/sedii-secundare.md"))).toBe(false);
+    expect(r.problems.join("\n")).toContain("form https://www.onrc.ro/templates/site/formulare/11-10-160.pdf does not resolve");
+  });
+
+  it("refuses a form code that is not NN-NN-NNN", async () => {
+    h = harness();
+    await h.run("2026-12-13");
+    h.w.live = true;
+    h.w.liveHtml[SEDII] = GOOD[SEDII]!.html.replace("/templates/site/formulare/11-10-150.pdf", "/templates/site/formulare/11-10-15.pdf");
+    const r = await h.run("2026-12-20");
+    expect(r.problems.join("\n")).toContain("form code 11-10-15 is not NN-NN-NNN");
+    expect(unit(h, "onrc/srl/sedii-secundare.md").documents[0]!.forms[0]!.code).toBe("11-10-150");
+  });
+});

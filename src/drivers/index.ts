@@ -2,5 +2,6 @@
 
 import type { Driver } from "./types.ts";
 import { legislatie } from "./legislatie/index.ts";
+import { onrc } from "./onrc/index.ts";
 
-export const DRIVERS: Driver[] = [legislatie];
+export const DRIVERS: Driver[] = [legislatie, onrc];

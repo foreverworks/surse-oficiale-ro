@@ -78,12 +78,23 @@ against the official publication.
 What ONRC (the National Trade Register Office, [onrc.ro](https://www.onrc.ro)) asks for each
 operation on a company (`entity`: `srl`, `pfa`, `ii`; `operation`: a registration, a change, a
 closure ...). One row per version of the page that describes an operation: when ONRC changes it,
-the next night adds a version and closes the previous one.
+the next version is added and the previous one is closed. A page that serves several
+operations (the guides for a PFA and an II, which share one page for registered-office changes and
+activity changes) has a `section` in the driver's list of operations, so each operation gets its
+own section of the page.
 
-The pages come from onrc.ro. When the live page cannot be read (maintenance, a changed
-layout), the nightly run does not publish a guess: it leaves this config as it was, and
-`read_from` says where each version was read when it was read from an Internet Archive
-snapshot instead of the live site.
+The text of a row is the page as Markdown: each document asked for, with its condition (always,
+`dupa-caz`, or `daca-este-cazul`), its forms and models, and, under a `Details:` line, the full
+text of the detail article it links to, quoted with `>`. Fees, legal basis and notes follow. The
+forms and models themselves are kept in the data repository, not in this dataset.
+
+The pages come from onrc.ro. A page is checked before it is used: onrc.ro answers 200 with a
+short maintenance page, so the page must hold its article body and its list of documents. When
+the live page does not pass, the nightly run reads the newest Internet Archive snapshot that
+does, and only when that snapshot is newer than the version already held. `read_from` then names
+the snapshot and `observed_at` is the snapshot's day. A link the archive holds no copy of stays
+listed in a row, without its text or file. A night on which neither onrc.ro nor the archive
+yields a page that passes leaves that operation as it was.
 
 ## License
 
@@ -137,8 +148,8 @@ a reader does not need any other service to know which acts `legislatie` covers.
 | `title` | string | The page's title |
 | `source_url` | string | The ONRC page the requirements are about |
 | `read_from` | string | The URL actually read: the onrc.ro page, or the Internet Archive snapshot of it |
-| `observed_at` | date | The first night this version was seen on the page |
-| `replaced_at` | date, null | The night the next version was seen; null for the current one |
+| `observed_at` | date | The day this version was seen on the page: the night of a live read, the snapshot's day for a page read from the archive |
+| `replaced_at` | date, null | The `observed_at` of the next version; null for the current one |
 | `documents` | string (JSON) | The documents asked for: `[{text, condition, case?, forms: [{code?, label, url, file?}], details: [url], models: [url]}]`, where `condition` is `always`, `dupa-caz` or `daca-este-cazul` |
 | `fees` | list of string | The fees the page lists |
 | `legal_basis` | list of string | The legal basis the page cites |
@@ -146,10 +157,12 @@ a reader does not need any other service to know which acts `legislatie` covers.
 | `text` | string | The whole page as Markdown |
 | `sha256` | string | SHA-256 of `text` (UTF-8), the key into the embeddings |
 | `git_commit` | string | The commit of the data repository that wrote this version |
-| `file` | string | The unit's file in the data repository, e.g. `onrc/srl/infiintare.md` |
+| `file` | string | The unit's file in the data repository, e.g. `onrc/srl/registration.md` |
 
-`observed_at` is when this reading saw the version, not when ONRC published it: ONRC pages carry
-no date of their own.
+`observed_at` is when a reading saw the version, not when ONRC published it: ONRC pages carry
+no date of their own. `documents[].forms[].file` is the form's path in the data repository,
+absent when the form could not be read; `details` lists the detail articles' addresses, whose
+text is in `text`.
 
 ### `legislatie/embeddings-bge-m3.parquet` and `onrc/embeddings-bge-m3.parquet`
 

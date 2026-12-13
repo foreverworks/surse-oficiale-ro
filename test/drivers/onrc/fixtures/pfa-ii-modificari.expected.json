@@ -1,0 +1,159 @@
+{
+  "source": "https://www.onrc.ro/index.php/ro/mentiuni/persoane-fizice/ghid-modificari-pfa-ii-if",
+  "snapshot": "20260715104903",
+  "title": "Documentele necesare pentru înregistrarea în registrul comerţului a modificărilor privind persoanele fizice autorizate, întreprinderile individuale şi întreprinderile familiale",
+  "sections": [
+    {
+      "label": "1) Schimbare sediu profesional/Înființare punct de lucru",
+      "documents": [
+        {
+          "text": "Cererea de înregistrare, bifată în dreptul modificării dorite",
+          "condition": "always",
+          "forms": [
+            {
+              "code": "11-10-180",
+              "label": "Cerere de înregistrare - persoane fizice",
+              "url": "https://www.onrc.ro/templates/site/formulare/11-10-180.pdf"
+            }
+          ],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/mentiuni/persoane-fizice/ghid-modificari-pfa-ii-if?id=1367"
+          ],
+          "models": []
+        },
+        {
+          "text": "Declaraţia-tip pe propria răspundere cu privire la îndeplinirea condițiilor de funcționare/desfășurare a activității pentru sediul profesional și/sau sedii secundare sau, după caz, la terți",
+          "condition": "always",
+          "forms": [
+            {
+              "code": "11-10-141",
+              "label": "Declaraţie pe propria răspundere privind îndeplinirea condițiilor de funcționare/desfășurare a activității",
+              "url": "https://www.onrc.ro/templates/site/formulare/11-10-141.pdf"
+            }
+          ],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/mentiuni/persoane-fizice/ghid-modificari-pfa-ii-if?id=1352"
+          ],
+          "models": []
+        },
+        {
+          "text": "Dovada care atestă dreptul de folosință asupra sediului profesional/puntului de lucru",
+          "condition": "always",
+          "forms": [],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/mentiuni/persoane-fizice/ghid-modificari-pfa-ii-if?id=1153"
+          ],
+          "models": []
+        },
+        {
+          "text": "avizul privind schimbarea destinaţiei imobilelor colective cu regim de locuinţă, prevăzut de Legea nr. 196/2018 (completat pe formular-tip, original)",
+          "condition": "daca-este-cazul",
+          "forms": [
+            {
+              "code": "11-10-160",
+              "label": "Aviz / Accept asociaţie de proprietari / locatari (L. 196/2018)",
+              "url": "https://www.onrc.ro/templates/site/formulare/11-10-160.pdf"
+            }
+          ],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/mentiuni/persoane-fizice/ghid-modificari-pfa-ii-if?id=1380"
+          ],
+          "models": []
+        },
+        {
+          "text": "dovada privind împuternicirea persoanei desemnate să îndeplinească formalitățile legale (original)",
+          "condition": "daca-este-cazul",
+          "forms": [],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/mentiuni/persoane-fizice/ghid-modificari-pfa-ii-if?id=1521"
+          ],
+          "models": []
+        }
+      ]
+    },
+    {
+      "label": "2) Modificare obiect de activitate",
+      "documents": [
+        {
+          "text": "Cererea de înregistrare, bifată în dreptul modificării dorite",
+          "condition": "always",
+          "forms": [
+            {
+              "code": "11-10-180",
+              "label": "Cerere de înregistrare - persoane fizice",
+              "url": "https://www.onrc.ro/templates/site/formulare/11-10-180.pdf"
+            }
+          ],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/mentiuni/persoane-fizice/ghid-modificari-pfa-ii-if?id=1367"
+          ],
+          "models": []
+        },
+        {
+          "text": "Declaraţia-tip pe propria răspundere cu privire la îndeplinirea condițiilor de funcționare/desfășurare a activității pentru sediul profesional și/sau sedii secundare sau, după caz, la terți",
+          "condition": "always",
+          "forms": [
+            {
+              "code": "11-10-141",
+              "label": "Declaraţie pe propria răspundere privind îndeplinirea condițiilor de funcționare/desfășurare a activității",
+              "url": "https://www.onrc.ro/templates/site/formulare/11-10-141.pdf"
+            }
+          ],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/mentiuni/persoane-fizice/ghid-modificari-pfa-ii-if?id=1352"
+          ],
+          "models": []
+        },
+        {
+          "text": "avizul privind schimbarea destinaţiei imobilelor colective cu regim de locuinţă, prevăzut de Legea nr. 196/2018 (completat pe formular-tip, original)",
+          "condition": "daca-este-cazul",
+          "forms": [
+            {
+              "code": "11-10-160",
+              "label": "Aviz / Accept asociaţie de proprietari / locatari (L. 196/2018)",
+              "url": "https://www.onrc.ro/templates/site/formulare/11-10-160.pdf"
+            }
+          ],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/mentiuni/persoane-fizice/ghid-modificari-pfa-ii-if?id=1380"
+          ],
+          "models": []
+        },
+        {
+          "text": "copii certificate olograf de pe documentele care atestă pregătirea profesională, dacă aceasta este cerută, potrivit unor prevederi legale speciale",
+          "condition": "daca-este-cazul",
+          "forms": [],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/mentiuni/persoane-fizice/ghid-modificari-pfa-ii-if?id=20"
+          ],
+          "models": []
+        },
+        {
+          "text": "dovada privind împuternicirea persoanei desemnate să îndeplinească formalitățile legale (original)",
+          "condition": "daca-este-cazul",
+          "forms": [],
+          "details": [
+            "https://www.onrc.ro/index.php/ro/mentiuni/persoane-fizice/ghid-modificari-pfa-ii-if?id=1521"
+          ],
+          "models": []
+        }
+      ]
+    },
+    {
+      "label": "3) Prelungire valabilitate act sediu profesional/punct de lucru",
+      "count": 3
+    },
+    {
+      "label": "4) Participare soț/soție la activitate",
+      "count": 3
+    },
+    {
+      "label": "5) Încetare participare soț/soție la activitate",
+      "count": 3
+    },
+    {
+      "label": "6) Modificare acord constituire",
+      "count": 4
+    }
+  ]
+}
