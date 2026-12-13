@@ -18,6 +18,8 @@ configs:
     default: true
   - config_name: legislatie-embeddings
     data_files: legislatie/embeddings-bge-m3.parquet
+  - config_name: legislatie-acts
+    data_files: legislatie/acts.parquet
   - config_name: onrc
     data_files: onrc/requirements.parquet
   - config_name: onrc-embeddings
@@ -35,7 +37,8 @@ Parquet with a dense embedding of every text (BGE-M3). Two sources so far, each 
   fees and the legal basis, with the versions it had over time.
 
 Each source has a config with its texts and a config with the embeddings of those texts:
-`legislatie` and `legislatie-embeddings`, `onrc` and `onrc-embeddings`.
+`legislatie` and `legislatie-embeddings`, `onrc` and `onrc-embeddings`. `legislatie-acts` lists
+the acts `legislatie` holds.
 
 The data is built every night from the Git repository
 [foreverworks/surse-oficiale-ro-data](https://github.com/foreverworks/surse-oficiale-ro-data),
@@ -110,6 +113,20 @@ the text is a reading of it, not the official publication.
 | `source_url` | string | The portal page of the consolidation that gave the article this text |
 | `git_commit` | string | The commit of the data repository that wrote this version |
 | `file` | string | The unit's file in the data repository, e.g. `legislatie/cod-fiscal/art-291.md`: a stable id for the unit across its versions |
+
+### `legislatie/acts.parquet`
+
+One row per act the data repository holds, as of the build. It is the dataset's own list of acts:
+a reader does not need any other service to know which acts `legislatie` covers.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `code` | string | The act's key, the `code` of `legislatie/articles.parquet` |
+| `name` | string | The act's name, e.g. `Codul fiscal` |
+| `act` | string | The act's own reference, e.g. `Legea nr. 265/2022` |
+| `consolidation` | date | The in-force date of the newest consolidation the data repository holds |
+| `document_id` | int | The portal's document id of that consolidation |
+| `source_url` | string | The portal page of that consolidation |
 
 ### `onrc/requirements.parquet`
 
