@@ -274,6 +274,22 @@ describe("archive index (cdx)", () => {
     expect(get(`?${u}&filter=a:b&filter=a:b&filter=a:b&filter=a:b&filter=a:b`)).toMatchObject({ status: 403 });
   });
 
+  it("accepts an article page with ?id=<digits>, as the page rule does", () => {
+    const forwarded = get(`?url=${encodeURIComponent("https://www.onrc.ro/index.php/ro/formulare?id=1825")}&output=json`);
+    expect(forwarded).toMatchObject({ kind: "forward" });
+    expect(new URL((forwarded as { url: string }).url).searchParams.get("url")).toBe("https://www.onrc.ro/index.php/ro/formulare?id=1825");
+    for (const url of [
+      "www.onrc.ro/index.php/ro/formulare?id=",
+      "www.onrc.ro/index.php/ro/formulare?id=12345678",
+      "www.onrc.ro/index.php/ro/formulare?id=1&x=2",
+      "www.onrc.ro/index.php/ro/formulare?id=a",
+      "www.onrc.ro/index.php/ro/formulare?id=1#x",
+      "www.onrc.ro/documente/a.pdf?id=1",
+    ]) {
+      expect(get(`?url=${encodeURIComponent(url)}`), url).toMatchObject({ kind: "deny", status: 403 });
+    }
+  });
+
   it("refuses a url that is not an allowed onrc page or file", () => {
     for (const url of [
       "example.com/documente/a.pdf",

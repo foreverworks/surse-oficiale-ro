@@ -22,7 +22,7 @@
 //          where target is http(s)://onrc.ro/<path> or http(s)://www.onrc.ro/<path> (exactly that
 //          host, no port or userinfo) and <path> (with its query) passes the onrc rule above
 //     GET  /archive/cdx?<query> forwards to https://web.archive.org/cdx/search/cdx?<query>, only
-//          the parameters url (an onrc.ro host plus a path passing the onrc rule, no wildcards),
+//          the parameters url (an onrc.ro host plus a path, with its query, passing the onrc rule; no wildcards),
 //          output, limit, filter (may repeat), from, to, fl and collapse, each with a short value of
 //          letters, digits and a few punctuation marks; any other parameter is refused (403)
 //
@@ -53,7 +53,7 @@ const DETAILS_QUERY = /^\?id=\d{1,7}$/;
 const MAX_PATH = 300;
 
 const ARCHIVE_WEB = /^\/archive\/web\/(\d{14})id_\/(https?):\/\/((?:www\.)?onrc\.ro)(\/.*)$/;
-const CDX_URL = /^(?:https?:\/\/)?(?:www\.)?onrc\.ro(\/.*)$/;
+const CDX_URL = /^(?:https?:\/\/)?(?:www\.)?onrc\.ro(\/[^?#]*)(\?[^#]*)?$/;
 const CDX_VALUE = /^[A-Za-z0-9:,._!^$|\/ -]{1,100}$/;
 const CDX_PARAMS = new Map<string, { max: number; value?: RegExp }>([
   ["url", { max: 1 }],
@@ -120,7 +120,9 @@ function decideArchiveCdx(method: string, url: URL): Decision {
     if (seen > rule.max) return deny(403, `query parameter ${name} given too often`);
     if (name === "url") {
       const target = CDX_URL.exec(value);
-      if (!target || !onrcPathAllowed(target[1]!)) return deny(403, "url must be an onrc.ro page or file");
+      if (!target || !onrcPathAllowed(target[1]!) || onrcQueryRefusal(target[1]!, target[2] ?? "")) {
+        return deny(403, "url must be an onrc.ro page or file, with no query except ?id=<digits> on article pages");
+      }
     } else if (!rule.value!.test(value)) {
       return deny(403, `query parameter ${name} has a value that is not allowed`);
     }
