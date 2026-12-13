@@ -18,7 +18,7 @@ import { contentKey, readUnit, renderBody, unitPath, writeRaw, writeUnit, type U
 export const MAX_DOCUMENT_LOSS = 0.5;
 /** More than this share of the held units changing in one night holds the config. */
 export const MAX_UNITS_CHANGED = 0.25;
-/** Set to 1 to let a run past the change budget once its changes have been read and judged right. */
+/** Set to 1 to let a run past every hold (the share of units changed and a unit losing more than half its documents) once its changes have been read and judged right. */
 export const ACCEPT_CHANGES = "ONRC_ACCEPT_CHANGES";
 const PAGES_AT_ONCE = 3;
 /** Archive captures of a details article below this size are error pages. */
@@ -333,7 +333,7 @@ export async function syncOnrc(ctx: SyncContext, net: Net, operations: readonly 
   const anyRead = outcomes.some((o) => o.read !== undefined) || (outcomes.length > 0 && outcomes.every((o) => o.upToDate === true));
   if (hold.length > 0) {
     if (process.env[ACCEPT_CHANGES] === "1") {
-      ctx.log(`warning: ${ACCEPT_CHANGES}=1, the change budget is overridden and the run goes on:\n${hold.map((h) => `  ${h}`).join("\n")}`);
+      ctx.log(`warning: ${ACCEPT_CHANGES}=1, every hold is overridden (units changed, documents lost) and the run goes on:\n${hold.map((h) => `  ${h}`).join("\n")}`);
     } else {
       problems.push(`onrc held for the night, nothing committed (set ${ACCEPT_CHANGES}=1 to accept these changes):\n${hold.map((h) => `  ${h}`).join("\n")}`);
       return { publish: false, problems, commits: 0 };
