@@ -227,7 +227,7 @@ text is in `text`.
 | `file_url` | string | The file the text was read from |
 | `file_sha256` | string | SHA-256 of that file |
 | `last_modified` | date, null | The server's modification date of that file |
-| `observed_at` | date | The day this text was first read |
+| `observed_at` | date | The day this version was first read; a text that comes back after another one is a new version |
 | `replaced_at` | date, null | The day another text took its place, or the document was no longer published; null for the current one |
 | `text` | string | The title line, then the document's text |
 | `sha256` | string | SHA-256 of `text` (UTF-8), the key into the embeddings |

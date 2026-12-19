@@ -46,22 +46,24 @@ interface Read {
   readonly lastModified: string | null;
 }
 
+const ROUTES = new Map([["static.anaf.ro", "/anaf"], ["mfinante.gov.ro", "/mfinante"]]);
+
 /** Where a read goes: straight to the site, or through the Worker's route for it. */
 export function requestFor(url: string, egress: Egress | undefined): { url: string; headers: Record<string, string> } {
   if (!egress) return { url, headers: {} };
   const u = new URL(url);
-  const route = { "static.anaf.ro": "/anaf", "mfinante.gov.ro": "/mfinante" }[u.hostname];
+  const route = ROUTES.get(u.hostname);
   if (!route) throw new Error(`no route of the egress Worker serves ${u.hostname}`);
   return { url: `${egress.base}${route}${u.pathname}${u.search}`, headers: { authorization: `Bearer ${egress.token}` } };
 }
 
 /** A file must be what its extension says, and whole: a download cut short still starts well. */
 function check(url: string, bytes: Buffer): string | undefined {
+  const tail = bytes.subarray(-2048).toString("latin1");
   // The ministry's pages have no extension; a file always has one.
-  if (/(?:\.html?|\/[^/.]*)$/i.test(new URL(url).pathname)) return /<(?:html|body|head)\b/i.test(bytes.toString("latin1")) ? undefined : "not an HTML page";
+  if (/(?:\.html?|\/[^/.]*)$/i.test(new URL(url).pathname)) return /<\/html\s*>/i.test(tail) ? undefined : "not an HTML page, or one cut short";
   const bad = fileCheck(url)(bytes);
   if (bad) return bad;
-  const tail = bytes.subarray(-2048).toString("latin1");
   if (/\.pdf$/i.test(url) && !tail.includes("%%EOF")) return "a PDF cut short";
   if (/\.(?:xml|xsd|sch)$/i.test(url) && !/<\/[\w:.-]+\s*>\s*(?:<!--[\s\S]*?-->\s*)*$/.test(tail)) return "an XML file cut short";
   return undefined;
@@ -141,8 +143,8 @@ function versionsText(form: Form, page: string, versions: readonly FormVersion[]
   return `${form.name}. Versiunile publicate de ANAF, cea mai nouă prima, așa cum le listează ${page}\n\n${list.join("\n")}`;
 }
 
-/** The units held, by path: a file this driver cannot read is replaced by the next good read. */
-function readHeld(dataDir: string): Map<string, Unit> {
+/** The units held, by path. One that cannot be read is named, and replaced by tonight's read. */
+function readHeld(dataDir: string, problems: string[]): Map<string, Unit> {
   const held = new Map<string, Unit>();
   const root = join(dataDir, "anaf");
   if (!existsSync(root)) return held;
@@ -151,8 +153,8 @@ function readHeld(dataDir: string): Map<string, Unit> {
     if (!path.endsWith(".md") || path.startsWith("anaf/files/")) continue;
     try {
       held.set(path, readUnit(path, readFileSync(join(dataDir, path), "utf8")));
-    } catch {
-      // replaced by the next good read
+    } catch (e) {
+      problems.push(`${path}: the held file cannot be read (${reason(e)}); read anew`);
     }
   }
   return held;
@@ -167,12 +169,12 @@ function same(a: Unit, b: Unit): boolean {
 export async function syncAnaf(ctx: SyncContext, net: Net, sources: Sources = SOURCES, toText: PdfToText = pdftotext): Promise<SyncResult> {
   const today = ctx.now().toISOString().slice(0, 10);
   const site = new Site(net, ctx.egress, Date.now() + ctx.budgetMs);
-  const held = readHeld(ctx.dataDir);
+  const problems: string[] = [];
+  const held = readHeld(ctx.dataDir, problems);
   const heldIn = (folder: string) => [...held.values()].filter((u) => u.path.startsWith(`${folder}/`));
   const accept = process.env[ACCEPT_CHANGES] === "1";
   const reread = process.env[REREAD] === "1";
 
-  const problems: string[] = [];
   const units: Unit[] = [];
   const originals = new Map<string, { url: string; bytes: Buffer }>();
   const stale: string[] = [];
@@ -205,17 +207,19 @@ export async function syncAnaf(ctx: SyncContext, net: Net, sources: Sources = SO
       // The same file read by the same code: its text is the one held.
       const unchanged = !reread && before.length > 0 && before.every((u) => u.fileSha256 === got.sha256);
       let texts: Array<{ path: string; title: string; text: string }>;
+      let gone: string[] = [];
       if (unchanged) {
         texts = before.map((u) => ({ path: u.path, title: isSheets ? u.title : t.title, text: u.text }));
       } else if (isSheets) {
-        texts = sheetsOf(got.bytes).filter((s) => s.text !== "").map((s) => ({ path: `${t.path}/${slug(s.name)}.md`, title: `${t.title}: ${s.name}`, text: s.text }));
+        // A sheet that never had a row is no document; one that lost them all is judged like any other text.
+        texts = sheetsOf(got.bytes).map((s) => ({ path: `${t.path}/${slug(s.name)}.md`, title: `${t.title}: ${s.name}`, text: s.text })).filter((x) => x.text !== "" || held.has(x.path));
+        if (texts.every((x) => x.text === "")) throw new Error("the workbook has no rows");
         const paths = new Set(texts.map((x) => x.path));
         if (paths.size !== texts.length) throw new Error("two sheets would have the same file name");
-        const gone = before.filter((u) => !paths.has(u.path)).map((u) => u.path);
+        gone = before.filter((u) => !paths.has(u.path)).map((u) => u.path);
         if (gone.length > before.length * MAX_SHEETS_GONE && !accept) {
           throw new Error(`${gone.length} of ${before.length} sheets are gone: ${gone.map((p) => basename(p, ".md")).join(", ")} (set ${ACCEPT_CHANGES}=1 to take it)`);
         }
-        stale.push(...gone);
       } else {
         texts = [{ path: t.path, title: t.title, text: textOf(t.read, got.bytes, toText) }];
       }
@@ -225,6 +229,7 @@ export async function syncAnaf(ctx: SyncContext, net: Net, sources: Sources = SO
         originals.set(file, { url: t.url, bytes: got.bytes });
       }
       for (const x of texts) take({ ...about, ...x });
+      stale.push(...gone);
       read++;
     } catch (e) {
       failed(`${t.path} (${t.url})`, e);
@@ -246,13 +251,20 @@ export async function syncAnaf(ctx: SyncContext, net: Net, sources: Sources = SO
       const { sha256, lastModified } = await site.get(page);
       take({ path: `${folder}/index.md`, kind: "formular", title: `${form.code}: versiunile formularului`, source: page, version: "", fileUrl: page, file: null, fileSha256: sha256, lastModified, text: versionsText(form, page, versions) });
       read++;
-      targets = files.map((f) => {
+      const wanted = files.filter((f) => {
+        // A new version without the file, or with its link named otherwise: the older version's is not news.
+        const back = !f.newest && (held.get(`${folder}/${f.name}.md`)?.fileUrl ?? f.url) !== f.url;
+        if (back) failed(`${folder}/${f.name}.md`, new Error(`the newest version on ${page} has no such file, the one before has ${f.url}`));
+        return !back;
+      });
+      targets = wanted.map((f) => {
         const number = /^schema-(\d+)$/.exec(f.name)?.[1];
         const title = f.kind === "structura" ? `${form.code}: structura fișierului XML și validările (${form.name})` : `${number ? `S${number}` : form.code}: schema XSD (${form.name})`;
         return { path: `${folder}/${f.name}.md`, kind: f.kind, title, source: page, version: f.version, url: f.url, read: f.kind === "structura" ? "pdf" : "xml" };
       });
-      const expected = new Set([`${folder}/index.md`, ...targets.map((t) => t.path)]);
-      stale.push(...heldIn(folder).map((u) => u.path).filter((p) => !expected.has(p)));
+      // A schema the page does not list yet (the statements of a new year come one by one) stays: its version says what it is for.
+      const listed = new Set(["index", ...files.map((f) => f.name)]);
+      for (const u of heldIn(folder)) if (!listed.has(basename(u.path, ".md"))) ctx.log(`warning: ${u.path} is not on ${page} any more; it stays as it was`);
     } catch (e) {
       // The page, and every document only it leads to.
       failed(folder, e, Math.max(heldIn(folder).length, form.documents === false ? 1 : 3));

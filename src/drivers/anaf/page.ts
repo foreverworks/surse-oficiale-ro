@@ -17,7 +17,7 @@ export interface FormVersion {
   readonly links: readonly Link[];
 }
 
-const oneLine = (html: string) => decodeEntities(html.replace(/<[^>]*>/g, " ")).replace(/[\s\u00a0\u200b]+/g, " ").trim();
+const oneLine = (html: string) => decodeEntities(html.replace(/<[^<>]*>/g, " ")).replace(/[\s\u00a0\u200b]+/g, " ").trim();
 const withoutComments = (html: string) => html.replace(/<!--[\s\S]*?-->/g, "");
 
 /** An address as it is fetched and recorded: absolute, over https, without a fragment. */
@@ -36,16 +36,25 @@ function absolute(href: string, base: string): string | undefined {
 /** Every link of a page, in order, with its address made absolute. */
 export function linksOf(html: string, base: string): Link[] {
   const links: Link[] = [];
-  for (const m of withoutComments(html).matchAll(/<a\b[^>]*?\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([\s\S]*?)(?=<\/a\b|<a\b|$)/gi)) {
+  for (const m of withoutComments(html).matchAll(/<a\b[^<>]*?\bhref\s*=\s*(?:"([^"<>]*)"|'([^'<>]*)'|([^\s<>]+))[^<>]*>([\s\S]*?)(?=<\/a\b|<a\b|$)/gi)) {
     const url = absolute(m[1] ?? m[2] ?? m[3] ?? "", base);
     if (url) links.push({ url, label: oneLine(m[4]!) });
   }
   return links;
 }
 
+/** An address decoded, or as it is when it holds a stray "%". */
+function decoded(url: string): string {
+  try {
+    return decodeURI(url);
+  } catch {
+    return url;
+  }
+}
+
 /** The first link whose decoded address matches. */
 export function firstMatch(links: readonly Link[], match: RegExp): Link | undefined {
-  return links.find((l) => match.test(decodeURI(l.url)));
+  return links.find((l) => match.test(decoded(l.url)));
 }
 
 /** The highest year among the links that match, the year being the pattern's first group. */
@@ -78,22 +87,29 @@ export interface FormFile {
   readonly url: string;
   /** The text of the version it belongs to. */
   readonly version: string;
+  /** False when a newer version on the page has files, but not this one. */
+  readonly newest: boolean;
 }
+
+/** A link to something a version is released with: its programs, its structure, its schema. */
+const isReleased = (l: Link) => /^(?:soft|anexa|structura|schema)/i.test(l.label) && extension(l.url) !== "";
 
 /**
  * The structure and the schemas in use: each from the first version that has one. The newest version
  * may have only a web form (D212) or be published before its schema.
  */
 export function currentFiles(versions: readonly FormVersion[]): FormFile[] {
+  const newest = versions.find((v) => v.links.some(isReleased));
   const files: FormFile[] = [];
   const structure = versions.find((v) => v.links.some(isStructure));
-  if (structure) files.push({ name: "structura", kind: "structura", url: structure.links.find(isStructure)!.url, version: structure.text });
+  if (structure) files.push({ name: "structura", kind: "structura", url: structure.links.find(isStructure)!.url, version: structure.text, newest: structure === newest });
   const schema = versions.find((v) => v.links.some(isSchema));
   const schemas = schema?.links.filter(isSchema) ?? [];
   for (const l of schemas) {
-    const of = schemas.length > 1 ? /\d+/.exec(l.label)?.[0] : undefined;
+    // The financial statements have a schema for each form (s1002_20260128.xsd), published one by one.
+    const of = /\/s(\d{4})_[^/]*$/i.exec(l.url)?.[1];
     if (schemas.length > 1 && !of) throw new Error(`a schema without the number of its form: "${l.label}" (${l.url})`);
-    files.push({ name: of ? `schema-${of}` : "schema", kind: "schema", url: l.url, version: schema!.text });
+    files.push({ name: of ? `schema-${of}` : "schema", kind: "schema", url: l.url, version: schema!.text, newest: schema === newest });
   }
   return files;
 }

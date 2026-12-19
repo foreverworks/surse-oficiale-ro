@@ -9,7 +9,7 @@ import { normaliseText } from "../../pipeline/format.ts";
 /** A PDF's text, its columns kept apart by two spaces. Needs pdftotext (poppler-utils). */
 export type PdfToText = (bytes: Buffer) => string;
 
-export const pdftotext: PdfToText = (bytes) => execFileSync("pdftotext", ["-layout", "-enc", "UTF-8", "-", "-"], { input: bytes, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["pipe", "pipe", "pipe"] });
+export const pdftotext: PdfToText = (bytes) => execFileSync("pdftotext", ["-layout", "-enc", "UTF-8", "-", "-"], { input: bytes, encoding: "utf8", maxBuffer: 1 << 28, timeout: 120_000, stdio: ["pipe", "pipe", "pipe"] });
 
 /** Less text than this from a whole PDF means scanned pages, which only OCR could read. */
 const MIN_PDF_TEXT = 200;
@@ -37,7 +37,7 @@ export function xmlText(bytes: Uint8Array): string {
 /** A plain page's text, one line per block. */
 export function htmlText(html: string): string {
   const body = html.replace(/<!--[\s\S]*?-->/g, "").replace(/<(head|script|style)\b[\s\S]*?<\/\1\s*>/gi, "");
-  const lines = decodeEntities(body.replace(/[\r\n\t]+/g, " ").replace(/<(?:br|\/?(?:p|div|tr|li|ul|ol|table|h[1-6]))\b[^>]*>/gi, "\n").replace(/<[^>]*>/g, ""));
+  const lines = decodeEntities(body.replace(/[\r\n\t]+/g, " ").replace(/<(?:br|\/?(?:p|div|tr|li|ul|ol|table|h[1-6]))\b[^<>]*>/gi, "\n").replace(/<[^<>]*>/g, ""));
   return normaliseText(lines.split("\n").map((l) => l.replace(/[ \u00a0]+/g, " ").trim()).join("\n"));
 }
 

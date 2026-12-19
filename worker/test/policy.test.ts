@@ -485,5 +485,12 @@ describe("ANAF and Ministry of Finance routes", () => {
     expect(rewriteLocation("/static/10/eFactura/upload.html", "https://mfinante.gov.ro/x")).toBe("/mfinante/static/10/eFactura/upload.html");
     expect(rewriteLocation("https://static.anaf.ro/login", from)).toBeNull();
     expect(rewriteLocation("https://www.anaf.ro/", from)).toBeNull();
+    expect(rewriteLocation("/static/10/Mfp/x.pdf", "https://mfinante.gov.ro/x")).toBeNull();
+  });
+
+  it("refuses an address too long or too deep", () => {
+    expect(get(`/anaf${D}/${"a".repeat(300)}.pdf`)).toMatchObject({ status: 404 });
+    expect(get(`/anaf${D}/1/2/3/4/5/6.pdf`)).toMatchObject({ kind: "forward" });
+    expect(get(`/anaf${D}/1/2/3/4/5/6/7.pdf`)).toMatchObject({ status: 404 });
   });
 });

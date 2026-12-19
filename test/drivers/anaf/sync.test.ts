@@ -96,6 +96,13 @@ describe("a first night", () => {
 expect(log()).toEqual(["2026-12-19 anaf: 12 units changed on 2026-12-19"]);
   });
 
+  it("starts the requests to one host apart, as the Worker's limit asks", async () => {
+    const waits: number[] = [];
+    const slow: Net = { ...net, sleep: async (ms) => void waits.push(ms) };
+    await createAnaf(slow, sources, toText).sync({ dataDir: dir, egress: undefined, now: () => new Date("2026-12-19T03:00:00Z"), budgetMs: Infinity, log: () => {} });
+    expect(Math.max(...waits)).toBeGreaterThan(10_000);
+  });
+
   it("reads everything through the Worker, with its token, each address once", async () => {
     await sync("2026-12-19");
     expect(requests.every((r) => r.url.startsWith("https://egress.test/") && r.authorization === "Bearer t")).toBe(true);
@@ -152,7 +159,24 @@ describe("a later night", () => {
     site.set("https://mfinante.gov.ro/static/10/eFactura/coduri_2.xlsx", workbook({ TVA: column("19%", "9%"), Tari: column("RO"), Valute: column("RON") }));
     expect((await sync("2027-01-05")).problems).toEqual([]);
     expect(existsSync(join(dir, "anaf/efactura/coduri/unitati.md"))).toBe(false);
-    expect((await rowsOf(dir)).find((r) => r.unit.path.endsWith("unitati.md"))!.replacedAt).toBe("2027-01-05");
+    const rows = async () => (await rowsOf(dir)).filter((r) => r.unit.path.endsWith("unitati.md")).map((r) => [r.unit.observedAt, r.replacedAt]);
+    expect(await rows()).toEqual([["2026-12-19", "2027-01-05"]]);
+    // It comes back: the days it was not published are nobody's.
+    site.set(GUIDES, guidesPage("limite.txt", "coduri_1.xlsx", "ghid_v1.pdf"));
+    await sync("2027-02-01");
+    expect(await rows()).toEqual([["2026-12-19", "2027-01-05"], ["2027-02-01", null]]);
+  });
+
+  it("makes no commit when a form's page changes only around its list", async () => {
+    site.set(`${DIR}/d1.html`, `${site.get(`${DIR}/d1.html`)}`.replace("<body>", "<body><p>Anunt nou</p>"));
+    expect(await sync("2026-12-20")).toEqual({ publish: true, problems: [], commits: 0 });
+  });
+
+  it("keeps a schema the page no longer lists", async () => {
+    site.set(`${DIR}/d2.html`, formPage(["D2 din 2027", "structura_D2_2026.pdf", "s1002_2027.xsd"]));
+    site.set(`${DIR}/AplicatiiDec/s1002_2027.xsd`, xsd("s1002"));
+    expect((await sync("2027-01-05")).problems).toEqual([]);
+    expect(readdirSync(join(dir, "anaf/formulare/d2")).sort()).toEqual(["index.md", "schema-1002.md", "schema.md", "structura.md"]);
   });
 });
 
@@ -192,6 +216,37 @@ describe("a bad night", () => {
       site.set(url, good);
     }
     unchanged();
+  });
+
+  it("does not go back to an older version's file when the newest has none", async () => {
+    site.set(`${DIR}/d1.html`, `${site.get(`${DIR}/d1.html`)}`.replace(">Schema</a>", ">XSD</a>"));
+    site.set(`${DIR}/AplicatiiDec/d1_2025.xsd`, xsd("vechi"));
+    const r = await sync("2026-12-20");
+    expect(r.problems).toEqual([expect.stringContaining("d1/schema.md: the newest version on")]);
+    expect(held("anaf/formulare/d1/schema.md").fileUrl).toContain("d1_2026.xsd");
+  });
+
+  it("does not take a page cut short", async () => {
+    site.set(`${DIR}/d1.html`, `${site.get(`${DIR}/d1.html`)}`.slice(0, 250));
+    const r = await sync("2026-12-20");
+    expect(r.problems.join("\n")).toContain("cut short");
+    unchanged();
+  });
+
+  it("keeps a sheet that came back empty, and names it", async () => {
+    site.set("https://mfinante.gov.ro/static/10/eFactura/coduri_1.xlsx", workbook({ TVA: column("19%", "9%"), Tari: column("RO"), Valute: column("RON"), Unitati: {} }));
+    expect((await sync("2026-12-20")).problems).toEqual([expect.stringContaining("unitati.md: no text in")]);
+    expect(existsSync(join(dir, "anaf/efactura/coduri/unitati.md"))).toBe(true);
+  });
+
+  it("removes nothing when the workbook cannot be kept under its name", async () => {
+    const twice: Sources = { forms: sources.forms, docs: [...sources.docs, { ...sources.docs[1]!, name: "altele", from: { url: "https://static.anaf.ro/static/10/Anaf/Informatii_R/coduri_1.xlsx" } }] };
+    const other = workbook({ TVA: column("19%"), Tari: column("RO"), Valute: column("RON") });
+    site.set("https://static.anaf.ro/static/10/Anaf/Informatii_R/coduri_1.xlsx", other);
+    site.set("https://mfinante.gov.ro/static/10/eFactura/coduri_1.xlsx", other);
+    const r = await createAnaf(net, twice, toText).sync({ dataDir: dir, egress: undefined, now: () => new Date("2026-12-20T03:00:00Z"), budgetMs: Infinity, log: () => {} });
+    expect(r.problems).toEqual([expect.stringContaining("kept under the same name")]);
+    expect(existsSync(join(dir, "anaf/efactura/coduri/unitati.md"))).toBe(r.problems[0]!.includes("efactura/coduri "));
   });
 
   it("names a page whose links no longer match, and keeps what came from it", async () => {

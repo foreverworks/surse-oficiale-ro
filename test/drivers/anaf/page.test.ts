@@ -48,6 +48,18 @@ describe("currentFiles", () => {
   });
 });
 
+describe("currentFiles, when a page changes", () => {
+  const row = (...links: string[][]) => ({ text: "v", links: links.map(([label, name]) => ({ label: label!, url: `${DIR}/AplicatiiDec/${name}` })) });
+  const named = (versions: Parameters<typeof currentFiles>[0]) => currentFiles(versions).map((f) => [f.name, file(f.url), f.newest]);
+
+  it("names a statements schema by its form also when it is the only one yet", () => {
+    expect(named([row(["Structura", "s.pdf"], ["Schema XSD 1002", "s1002_1.xsd"])])).toEqual([["structura", "s.pdf", true], ["schema-1002", "s1002_1.xsd", true]]);
+  });
+  it("says when the file is not the newest version's", () => {
+    expect(named([row(["soft A", "a.pdf"], ["Anexa", "new.pdf"], ["XSD", "new.xsd"]), row(["Anexa", "old.pdf"], ["Schema", "old.xsd"])])).toEqual([["structura", "new.pdf", true], ["schema", "old.xsd", false]]);
+  });
+});
+
 describe("links", () => {
   it("finds the first link of every SAF-T document, though the page leaves links open", () => {
     const docs = DOCS.filter((d) => d.group === "saft");
@@ -68,6 +80,12 @@ describe("links", () => {
     const links = linksOf(`<a href='/static/10/eFactura/prezentare api efactura.pdf'>x</a><a href="http://static.anaf.ro/a.pdf#p">y</a><a href="javascript:void(0)">z</a>`, "https://mfinante.gov.ro/ro/web/efactura/informatii-tehnice");
     expect(links.map((l) => l.url)).toEqual(["https://mfinante.gov.ro/static/10/eFactura/prezentare%20api%20efactura.pdf", "https://static.anaf.ro/a.pdf"]);
     expect(firstMatch(links, /\/prezentare api efactura\.pdf$/)?.url).toBe(links[0]!.url);
+  });
+
+  it("reads past a stray % in an address, and past a page full of open tags", () => {
+    const links = linksOf('<a href="/100%.pdf">x</a><a href="/b.pdf">y</a>', `${DIR}/`);
+    expect(firstMatch(links, /\/b\.pdf$/)?.url).toBe("https://static.anaf.ro/b.pdf");
+    expect(linksOf('<a href="'.repeat(20_000), `${DIR}/`)).toEqual([]);
   });
 
   it("finds the newest year of the financial statements, whichever of its pages is linked", () => {

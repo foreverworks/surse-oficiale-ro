@@ -28,8 +28,8 @@ onrc/<entity>/<operation>.md       what ONRC asks for an operation (entity: srl,
 onrc/raw/<page>.md                 the body of each page as read, as Markdown, before it is interpreted
 onrc/forms/<file>                  the forms and models the pages link to, by their file name
 anaf/formulare/<form>/index.md     the versions of a tax form ANAF lists, with their links
-anaf/formulare/<form>/<file>.md    the structure (structura.md) and the schema (schema.md) in use
-anaf/<collection>/<document>.md    saft, efactura, etransport, servicii-web: guides, APIs, schemas, rules, code lists
+anaf/formulare/<form>/<file>.md    the structure (structura.md) and the schema in use (schema.md, or schema-<n>.md for each of the financial statements)
+anaf/<collection>/<document>.md    saft, efactura, etransport, servicii-web: guides, APIs, schemas, rules, code lists (saft/nomenclatoare/<sheet>.md)
 anaf/files/<file>                  the PDFs, workbooks and archives as downloaded
 ```
 
