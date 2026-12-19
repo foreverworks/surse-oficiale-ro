@@ -27,6 +27,10 @@ legislatie/<act>/anexa-<n>.md      an annex
 onrc/<entity>/<operation>.md       what ONRC asks for an operation (entity: srl, pfa, ii)
 onrc/raw/<page>.md                 the body of each page as read, as Markdown, before it is interpreted
 onrc/forms/<file>                  the forms and models the pages link to, by their file name
+anaf/formulare/<form>/index.md     the versions of a tax form ANAF lists, with their links
+anaf/formulare/<form>/<file>.md    the structure (structura.md) and the schema (schema.md) in use
+anaf/<collection>/<document>.md    saft, efactura, etransport, servicii-web: guides, APIs, schemas, rules, code lists
+anaf/files/<file>                  the PDFs, workbooks and archives as downloaded
 ```
 
 ### `legislatie/`
@@ -82,6 +86,18 @@ units, commits nothing and fails the run.
 `observed_at` in the dataset is the day a page was seen like that: ONRC pages carry no date of
 their own, so a change is dated when it was seen, not when ONRC made it. `since` in `legislatie/`
 is the opposite: the day the law's own text came into force, whatever night it was read.
+
+### `anaf/`
+
+The technical documents behind tax declarations, e-invoicing and SAF-T, from ANAF and the Ministry of
+Finance. The front matter of a unit names the page that lists the document (`source`), the file its
+text was read from (`file_url`, `file_sha256`, `last_modified`), the copy kept here (`file`), and the
+day the text was first read (`observed_at`). `version` is what ANAF's page says about the version of
+a form: the order, the period it is used for, when it was published.
+
+One commit a night when anything changed, dated that night. A document that cannot be read, or whose
+text would lose more than half, keeps its file and fails the run; when more than a quarter of the
+documents cannot be read, nothing is committed. Files ANAF withdraws stay in `anaf/files/`.
 
 ## License
 

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createOnrc } from "../../../src/drivers/onrc/index.ts";
 import type { Operation } from "../../../src/drivers/onrc/operations.ts";
-import type { Net } from "../../../src/drivers/onrc/source.ts";
+import type { Net } from "../../../src/pipeline/http.ts";
 import type { SyncContext, SyncResult } from "../../../src/drivers/types.ts";
 
 export const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");

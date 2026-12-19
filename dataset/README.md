@@ -8,6 +8,7 @@ tags:
   - romania
   - legislation
   - company-registration
+  - tax
 task_categories:
   - text-retrieval
 size_categories:
@@ -24,21 +25,28 @@ configs:
     data_files: onrc/requirements.parquet
   - config_name: onrc-embeddings
     data_files: onrc/embeddings-bge-m3.parquet
+  - config_name: anaf
+    data_files: anaf/documents.parquet
+  - config_name: anaf-embeddings
+    data_files: anaf/embeddings-bge-m3.parquet
 ---
 
 # Surse oficiale RO
 
 Official Romanian sources, read every night, kept with their history, and published here as
-Parquet with a dense embedding of every text (BGE-M3). Two sources so far, each its own config:
+Parquet with a dense embedding of every text (BGE-M3). Three sources so far, each its own config:
 
 - `legislatie`: Romanian legislation, consolidated, article by article, with the dates each version
   was in force.
 - `onrc`: what the trade register (ONRC) asks of a company for each operation: the documents, the
   fees and the legal basis, with the versions it had over time.
+- `anaf`: the technical documents behind tax declarations, from ANAF and the Ministry of Finance:
+  the structure and XSD schema of each declaration, the SAF-T code lists, and the guides and API
+  documentation of SAF-T, RO e-Factura, RO e-Transport and ANAF's web services.
 
 Each source has a config with its texts and a config with the embeddings of those texts:
-`legislatie` and `legislatie-embeddings`, `onrc` and `onrc-embeddings`. `legislatie-acts` lists
-the acts `legislatie` holds.
+`legislatie` and `legislatie-embeddings`, `onrc` and `onrc-embeddings`, `anaf` and
+`anaf-embeddings`. `legislatie-acts` lists the acts `legislatie` holds.
 
 The data is built every night from the Git repository
 [foreverworks/surse-oficiale-ro-data](https://github.com/foreverworks/surse-oficiale-ro-data),
@@ -66,7 +74,7 @@ point, or annex):
   265/2022 where the portal has them;
 - Legea societăților nr. 31/1990;
 - Legea nr. 196/2018 privind asociațiile de proprietari;
-- OUG nr. 44/2008 (PFA, II, IF);
+- OUG nr. 44/2008 (PFA, II, IF), OUG nr. 120/2021 (RO e-Factura) and OUG nr. 41/2022 (RO e-Transport);
 - the orders of ANAF and of the Ministry of Finance behind the common tax declarations (forms 100,
   101, 112, 205, 212, 300, 301, 390, 394, D406 and C168), electronic filing and SPV, RO e-Factura,
   RO e-Transport, RO e-TVA, and the accounting rules (OMFP 1802/2014, 170/2015, 2634/2015), with
@@ -104,14 +112,48 @@ the snapshot and `observed_at` is the snapshot's day. A link the archive holds n
 listed in a row, without its text or file. A night on which neither onrc.ro nor the archive
 yields a page that passes leaves that operation as it was.
 
+## Tax declarations and e-invoicing (`anaf`)
+
+The technical documents a program needs to prepare a Romanian tax declaration or to talk to ANAF's
+services, as ANAF ([static.anaf.ro](https://static.anaf.ro)) and the Ministry of Finance
+([mfinante.gov.ro](https://mfinante.gov.ro)) publish them. One row per version of a document, in
+five collections:
+
+- `formulare`: for each of the declarations 100, 101, 112, 205, 212, 300, 301, 390, 394 and 710,
+  the forms C168 and F4102, and the annual financial statements (S1002 to S1005): the versions ANAF
+  lists, with their links (`d300/index`), the structure of the XML file with its validation rules
+  (`d300/structura`) and the XSD schema (`d300/schema`). D406 has only its list of versions: its
+  documents are in `saft`.
+- `saft`: the schema, the guides and the code lists of SAF-T (D406), one row per sheet of the code
+  lists workbook (`nomenclatoare/planconturibalsoccom`).
+- `efactura`: the API of RO e-Factura, its limits, the RO_CIUS validation rules, the UBL code lists
+  and the guides.
+- `etransport`: the API, the schema and the validation rules of RO e-Transport.
+- `servicii-web`: ANAF's other web services (VAT registration, financial statements, registers,
+  SPV), and how an application signs in to them with OAuth.
+
+A document is found every night through the page that lists it, because its file name carries its
+version. The history starts in December 2026: older versions are listed in `formulare/<form>/index`
+with their links, but their texts are not here. When a document is replaced, its row is closed and
+the new version gets its own.
+
+The text of a PDF is the output of `pdftotext`, its table columns kept apart by two spaces: a cell
+that wraps over several lines is interleaved with its neighbours, so check the original before you
+rely on a detail. A schema or a set of schematron rules is there whole. A sheet has one line per
+row, its cells separated by ` | `. An API description is the page's OpenAPI specification as indented
+lines. The PDFs, the workbooks and the archive of rules are kept as downloaded in the data repository.
+
+`observed_at` is the day a text was first read, not the day it came into force: `version` is what
+ANAF's page says about that. Nothing here replaces ANAF's own publication.
+
 ## License
 
 The dataset (its structure, metadata, history and embeddings) is published under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The legal texts themselves are not
 protected by copyright: Law 8/1996 on copyright, art. 9 letter b, excludes official texts of a
-legislative nature and their official translations. The pages of onrc.ro are an official
-institution's own description of what it requires; each row names its page in `source_url`, and
-the text is a reading of it, not the official publication.
+legislative nature and their official translations. The pages of onrc.ro and the documents of ANAF
+and the Ministry of Finance are official institutions' own descriptions of what they require; each
+row names its page in `source_url`, and the text is a reading of it, not the official publication.
 
 ## Files
 
@@ -172,7 +214,28 @@ no date of their own. `documents[].forms[].file` is the form's path in the data 
 absent when the form could not be read; `details` lists the detail articles' addresses, whose
 text is in `text`.
 
-### `legislatie/embeddings-bge-m3.parquet` and `onrc/embeddings-bge-m3.parquet`
+### `anaf/documents.parquet`
+
+| Column | Type | Meaning |
+|---|---|---|
+| `collection` | string | `formulare`, `saft`, `efactura`, `etransport` or `servicii-web` |
+| `document` | string | The document in its collection, e.g. `d300/structura`, `nomenclatoare/livrari`, `api-upload` |
+| `kind` | string | `formular` (a form's list of versions), `structura`, `schema`, `nomenclator` (a code list), `reguli` (validation rules), `ghid` or `api` |
+| `title` | string | The document's title, in Romanian |
+| `version` | string | For a form's structure and schema, what ANAF's page says about the version: the order, the period, the publication date. Empty otherwise |
+| `source_url` | string | The page that lists the document; the document's own address when no page does |
+| `file_url` | string | The file the text was read from |
+| `file_sha256` | string | SHA-256 of that file |
+| `last_modified` | date, null | The server's modification date of that file |
+| `observed_at` | date | The day this text was first read |
+| `replaced_at` | date, null | The day another text took its place, or the document was no longer published; null for the current one |
+| `text` | string | The title line, then the document's text |
+| `sha256` | string | SHA-256 of `text` (UTF-8), the key into the embeddings |
+| `original` | string, null | The file as downloaded, in the data repository; null when the text is the file |
+| `git_commit` | string | The commit of the data repository that wrote this version |
+| `file` | string | The unit's file in the data repository, e.g. `anaf/formulare/d300/structura.md` |
+
+### `<config>/embeddings-bge-m3.parquet`, the same for `legislatie`, `onrc` and `anaf`
 
 | Column | Type | Meaning |
 |---|---|---|
@@ -212,6 +275,14 @@ What ONRC currently asks for to register an SRL:
 SELECT operation, title, documents, fees
 FROM 'hf://datasets/foreverworks/surse-oficiale-ro/onrc/requirements.parquet'
 WHERE entity = 'srl' AND replaced_at IS NULL;
+```
+
+The structure of the VAT return in use, with the version it belongs to:
+
+```sql
+SELECT version, file_url, text
+FROM 'hf://datasets/foreverworks/surse-oficiale-ro/anaf/documents.parquet'
+WHERE document = 'd300/structura' AND replaced_at IS NULL;
 ```
 
 Semantic search over the legislation: embed the question with BGE-M3, then rank the chunks of the

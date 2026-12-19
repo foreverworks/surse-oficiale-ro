@@ -5,7 +5,7 @@
 // "Model", a "Notă" label and the notes after it. The pages are hand-edited, so the reader goes by
 // what a block says, never by its exact markup.
 
-import { decodeEntities, find, isEl, isList, parseHtml, textOf, type El, type Node } from "./html.ts";
+import { decodeEntities, find, isEl, isList, parseHtml, textOf, type El, type Node } from "../../pipeline/html.ts";
 
 /**
  * "daca-este-cazul": the page puts it under "Dacă este cazul" (or its line starts with those words),

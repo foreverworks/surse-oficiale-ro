@@ -7,11 +7,13 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { git } from "../../pipeline/git.ts";
+import { fileCheck } from "../../pipeline/file-check.ts";
+import { commitChanges } from "../../pipeline/git.ts";
+import type { Net } from "../../pipeline/http.ts";
 import type { SyncContext, SyncResult } from "../types.ts";
 import { OPERATIONS, pageUrl, rawSlug, type Operation } from "./operations.ts";
 import { detailSanity, fileName, fold, legalBasis, pageSanity, parsePage, renderBody as renderPageBody, type Document, type ParsedPage, type Section } from "./page.ts";
-import { Source, type Got, type Net, type Outcome } from "./source.ts";
+import { Source, type Got, type Outcome } from "./source.ts";
 import { contentKey, readUnit, renderBody, unitPath, writeRaw, writeUnit, type Unit } from "./unit.ts";
 
 /** A unit that loses more than this share of its documents in one night holds the config. */
@@ -36,22 +38,6 @@ const detailCheck = (b: Buffer): string | undefined => {
   const s = detailSanity(text(b));
   return s.ok ? undefined : s.reason;
 };
-
-/** A form or model file must be what its extension says, never an HTML error page. */
-export function fileCheck(url: string): (b: Buffer) => string | undefined {
-  const ext = /\.([A-Za-z0-9]+)$/.exec(new URL(url).pathname)?.[1]?.toLowerCase() ?? "";
-  return (b) => {
-    if (b.length === 0) return "empty file";
-    const head = b.subarray(0, 8).toString("latin1");
-    const isHtml = /^\s*<(?:!doctype|html|head|body|\?xml)/i.test(b.subarray(0, 64).toString("utf8"));
-    if (isHtml) return "an HTML page, not the file";
-    if (ext === "pdf") return head.startsWith("%PDF") ? undefined : "not a PDF";
-    if (ext === "rtf") return head.startsWith("{\\rtf") ? undefined : "not an RTF file";
-    if (ext === "docx" || ext === "xlsx" || ext === "odt") return head.startsWith("PK") ? undefined : `not a ${ext} file`;
-    if (ext === "doc") return head.startsWith("PK") || head.startsWith("{\\rtf") || b.subarray(0, 4).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0])) ? undefined : "not a Word file";
-    return undefined;
-  };
-}
 
 interface PageRead {
   got: Got;
@@ -376,33 +362,16 @@ export async function syncOnrc(ctx: SyncContext, net: Net, operations: readonly 
     if (write(b.path, b.file)) changedUnits.push(`${b.op.entity}/${b.op.operation}`);
   }
 
-  let commits = 0;
-  let staged = "";
-  if (existsSync(join(ctx.dataDir, "onrc"))) {
-    git(ctx.dataDir, ["add", "-A", "--", "onrc"]);
-    staged = git(ctx.dataDir, ["diff", "--cached", "--name-only", "--", "onrc"]).trim();
-  }
-  if (staged !== "") {
-    const live = outcomes.filter((o) => o.read?.got.via === "live").length;
-    const archive = outcomes.filter((o) => o.read?.got.via === "archive").length;
-    const body = [
-      `onrc: ${changedUnits.length} ${changedUnits.length === 1 ? "unit" : "units"} changed on ${today}`,
-      "",
-      changedUnits.length > 0 ? `Units: ${changedUnits.join(", ")}` : "No unit changed.",
-      ...(changedForms.length > 0 ? [`Forms: ${changedForms.map((f) => f.replace(/^onrc\/forms\//, "")).join(", ")}`] : []),
-      `Pages read on onrc.ro: ${live}; from the Internet Archive: ${archive}.`,
-    ].join("\n");
-    // A checkout with no identity of its own (a bare CI runner) commits as the pipeline.
-    let hasIdentity = true;
-    try {
-      git(ctx.dataDir, ["config", "user.email"]);
-    } catch {
-      hasIdentity = false; // git config exits 1 when the key is unset
-    }
-    const identity = hasIdentity ? [] : ["-c", "user.name=surse-oficiale-ro", "-c", "user.email=noreply@example.invalid"];
-    git(ctx.dataDir, [...identity, "commit", "-q", "-m", body], today);
-    commits = 1;
-  }
+  const live = outcomes.filter((o) => o.read?.got.via === "live").length;
+  const archive = outcomes.filter((o) => o.read?.got.via === "archive").length;
+  const message = [
+    `onrc: ${changedUnits.length} ${changedUnits.length === 1 ? "unit" : "units"} changed on ${today}`,
+    "",
+    changedUnits.length > 0 ? `Units: ${changedUnits.join(", ")}` : "No unit changed.",
+    ...(changedForms.length > 0 ? [`Forms: ${changedForms.map((f) => f.replace(/^onrc\/forms\//, "")).join(", ")}`] : []),
+    `Pages read on onrc.ro: ${live}; from the Internet Archive: ${archive}.`,
+  ].join("\n");
+  const commits = commitChanges(ctx.dataDir, "onrc", today, message) ? 1 : 0;
   ctx.log(`onrc: ${built.length} units read, ${changedUnits.length} changed, ${commits} commit`);
   return { publish: anyRead, problems, commits };
 }

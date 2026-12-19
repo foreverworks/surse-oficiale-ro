@@ -1,7 +1,7 @@
 import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { realNet } from "../../../src/drivers/onrc/source.ts";
+import { realNet } from "../../../src/pipeline/http.ts";
 
 const servers: Server[] = [];
 afterEach(() => void servers.splice(0).forEach((s) => s.close()));

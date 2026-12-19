@@ -26,16 +26,33 @@
 //          output, limit, filter (may repeat), from, to, fl and collapse, each with a short value of
 //          letters, digits and a few punctuation marks; any other parameter is refused (403)
 //
+//   ANAF's technical documents (https://static.anaf.ro):
+//     GET  /anaf/<path> forwards to https://static.anaf.ro/<path>, only for pages and files under
+//          /static/10/Anaf/Declaratii_R/, /static/10/Anaf/Informatii_R/ and
+//          /static/10/Anaf/AsistentaContribuabili_r/ with the extension htm, html, pdf, xlsx, xsd,
+//          xml or txt, no query string
+//
+//   The Ministry of Finance (https://mfinante.gov.ro):
+//     GET  /mfinante/<path> forwards to https://mfinante.gov.ro/<path>, with no query string, only for
+//          - the pages /ro/web/efactura/informatii-tehnice and /ro/web/etransport/informatii-tehnice
+//          - files under /static/10/eFactura/ and /static/10/eTransport/ with the extension html,
+//            pdf, txt, xsd or sch
+//          - the e-Factura validation rules: /static/10/eFactura/ro16931-ubl-<version>.zip
+//          Path segments follow the rule of the onrc files above, in both.
+//
 // Refusal statuses: 401 no or wrong token, 403 a query string or parameter that is not allowed,
 // 404 a path that is not allowed, 405 a wrong method on an allowed route.
 // Upstream redirects are never followed (index.ts fetches with redirect "manual"). A Location is
 // passed on only when rewriteLocation maps it to a route above: a web.archive.org snapshot of an
 // allowed onrc target becomes /archive/web/..., an onrc.ro or www.onrc.ro page or file becomes
-// /onrc/...; any other Location is dropped, so a response can never lead to another host.
+// /onrc/..., an allowed static.anaf.ro or mfinante.gov.ro address its own route; any other Location is
+// dropped, so a response can never lead to another host.
 
 export const PORTAL_ORIGIN = "https://legislatie.just.ro";
 export const ONRC_ORIGIN = "https://www.onrc.ro";
 export const ARCHIVE_ORIGIN = "https://web.archive.org";
+export const ANAF_ORIGIN = "https://static.anaf.ro";
+export const MFINANTE_ORIGIN = "https://mfinante.gov.ro";
 
 /** Every upstream gets the same agent, which names the project and where to reach its maintainers. */
 export const USER_AGENT = "surse-oficiale-ro/1.0 (+https://github.com/foreverworks/surse-oficiale-ro)";
@@ -51,6 +68,13 @@ const DOT_SEGMENT = /^\.+$/;
 const FORBIDDEN_ESCAPE = /%(?:2[5eEfF]|5[cC]|[01][0-9A-Fa-f]|7[fF])/;
 const DETAILS_QUERY = /^\?id=\d{1,7}$/;
 const MAX_PATH = 300;
+
+const ANAF_PREFIXES = ["/static/10/Anaf/Declaratii_R/", "/static/10/Anaf/Informatii_R/", "/static/10/Anaf/AsistentaContribuabili_r/"];
+const ANAF_EXTENSION = /\.(?:html?|pdf|xlsx|xsd|xml|txt)$/i;
+const MFINANTE_PAGE = /^\/ro\/web\/(?:efactura|etransport)\/informatii-tehnice$/;
+const MFINANTE_PREFIXES = ["/static/10/eFactura/", "/static/10/eTransport/"];
+const MFINANTE_EXTENSION = /\.(?:html|pdf|txt|xsd|sch)$/i;
+const MFINANTE_RULES = /^\/static\/10\/eFactura\/ro16931-ubl-\d+(?:\.\d+){1,3}\.zip$/;
 
 const ARCHIVE_WEB = /^\/archive\/web\/(\d{14})id_\/(https?):\/\/((?:www\.)?onrc\.ro)(\/.*)$/;
 const CDX_URL = /^(?:https?:\/\/)?(?:www\.)?onrc\.ro(\/[^?#]*)(\?[^#]*)?$/;
@@ -75,15 +99,34 @@ type Refusal = Extract<Decision, { kind: "deny" }>;
 
 const deny = (status: Refusal["status"], reason: string): Refusal => ({ kind: "deny", status, reason });
 
-/** The path on www.onrc.ro (already without its origin) if it is an article page or a file the Worker serves. */
-function onrcPathAllowed(path: string): boolean {
+/** Whether a path is a file under one of the prefixes, with the extension and plain segments only. */
+function fileAllowed(path: string, prefixes: readonly string[], extension: RegExp): boolean {
   if (path.length > MAX_PATH || FORBIDDEN_ESCAPE.test(path)) return false;
-  if (ARTICLE_PATH.test(path)) return true;
-  const prefix = FILE_PREFIXES.find((p) => path.startsWith(p));
-  if (prefix === undefined || !FILE_EXTENSION.test(path)) return false;
+  const prefix = prefixes.find((p) => path.startsWith(p));
+  if (prefix === undefined || !extension.test(path)) return false;
   const segments = path.slice(prefix.length).split("/");
   return segments.length <= 6 && segments.every((segment) => FILE_SEGMENT.test(segment) && !DOT_SEGMENT.test(segment));
 }
+
+/** The path on www.onrc.ro (already without its origin) if it is an article page or a file the Worker serves. */
+function onrcPathAllowed(path: string): boolean {
+  if (path.length <= MAX_PATH && ARTICLE_PATH.test(path)) return true;
+  return fileAllowed(path, FILE_PREFIXES, FILE_EXTENSION);
+}
+
+const anafPathAllowed = (path: string) => fileAllowed(path, ANAF_PREFIXES, ANAF_EXTENSION);
+const mfinantePathAllowed = (path: string) => MFINANTE_PAGE.test(path) || MFINANTE_RULES.test(path) || fileAllowed(path, MFINANTE_PREFIXES, MFINANTE_EXTENSION);
+
+/** A site whose allowed paths are read as they are: GET only, no query string. */
+function decidePlain(method: string, url: URL, route: string, origin: string, allowed: (path: string) => boolean): Decision {
+  if (method !== "GET") return deny(405, "pages and files are GET only");
+  const path = url.pathname.slice(route.length);
+  if (!allowed(path)) return deny(404, "only the listed pages and files of this site are proxied");
+  if (url.search !== "") return deny(403, "no query string here");
+  return { kind: "forward", url: origin + path };
+}
+const decideAnaf = (method: string, url: URL) => decidePlain(method, url, "/anaf", ANAF_ORIGIN, anafPathAllowed);
+const decideMfinante = (method: string, url: URL) => decidePlain(method, url, "/mfinante", MFINANTE_ORIGIN, mfinantePathAllowed);
 
 /** Articles may carry the "detalii" id, files and every other path nothing. Returns a refusal or null. */
 function onrcQueryRefusal(path: string, search: string): Refusal | null {
@@ -164,6 +207,8 @@ export function decide(method: string, url: URL, token: string, secret: string):
     return { kind: "forward", url: PORTAL_ORIGIN + SOAP_PATH };
   }
   if (url.pathname.startsWith("/onrc/")) return decideOnrc(method, url);
+  if (url.pathname.startsWith("/anaf/")) return decideAnaf(method, url);
+  if (url.pathname.startsWith("/mfinante/")) return decideMfinante(method, url);
   if (url.pathname.startsWith("/archive/web/")) return decideArchiveWeb(method, url);
   if (url.pathname === "/archive/cdx") return decideArchiveCdx(method, url);
   return deny(404, "this path is not proxied");
@@ -195,6 +240,14 @@ export function rewriteLocation(location: string, upstream: string): string | nu
     const route = "/onrc" + pathAndQuery;
     const decision = decideOnrc("GET", local(route));
     return decision.kind === "forward" ? route : null;
+  }
+  if (target.hostname === "static.anaf.ro") {
+    const route = "/anaf" + pathAndQuery;
+    return decideAnaf("GET", local(route)).kind === "forward" ? route : null;
+  }
+  if (target.hostname === "mfinante.gov.ro") {
+    const route = "/mfinante" + pathAndQuery;
+    return decideMfinante("GET", local(route)).kind === "forward" ? route : null;
   }
   return null;
 }

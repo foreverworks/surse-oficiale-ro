@@ -1,5 +1,5 @@
 // An egress proxy for legislatie.just.ro and onrc.ro (and their snapshots at the Internet Archive),
-// which refuse GitHub's hosted runners. It runs in the EU (see wrangler.jsonc, placement), takes a
+// which refuse GitHub's hosted runners, and for static.anaf.ro and mfinante.gov.ro. It runs in the EU (see wrangler.jsonc, placement), takes a
 // bearer token, and forwards only what the allowlist at the top of policy.ts names, under its own
 // rate limit.
 

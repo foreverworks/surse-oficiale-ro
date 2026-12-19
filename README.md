@@ -24,6 +24,11 @@ per change. The contract is `src/drivers/types.ts`; the list the nightly runs is
   article, with `valid_from` and `valid_to`.
 - `onrc`: what ONRC asks for each operation on a company, one row per version of a page,
   `onrc/requirements.parquet`.
+- `anaf` (`src/drivers/anaf/`): the technical documents behind tax declarations, from static.anaf.ro
+  and mfinante.gov.ro: the structures and schemas of the declarations, the SAF-T code lists, the
+  guides and the API documentation. `sources.ts` lists them, each found through the page that links
+  it, because a file's name changes with its version. Its config is `anaf/documents.parquet`: one
+  row per version of a document. Reading the PDFs needs `pdftotext` (poppler-utils).
 
 The shared pipeline is in `src/pipeline/`: the unit file format, the reading of the data repo's
 Git history, text chunks, BGE-M3 embeddings on Cloudflare Workers AI, the Hugging Face upload, and
@@ -97,7 +102,9 @@ A dry run commits to the local checkout of the data repo and builds `out/`, and 
 nothing. The settings, all environment variables (`src/nightly.ts` lists them): `DATA_DIR`,
 `EGRESS_URL` and `EGRESS_TOKEN` (both or neither), `HF_TOKEN`, `HF_DATASET`,
 `SYNC_BUDGET_SECONDS`, `EMBED_BUDGET_SECONDS`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`,
-`SYNC_DRIVERS`, `SYNC_CODES`, `DRY_RUN`, `DATA_PUSH`, `OUT_DIR`, `RERANK`, `SKIP_VERIFY`.
+`SYNC_DRIVERS`, `SYNC_CODES`, `DRY_RUN`, `DATA_PUSH`, `OUT_DIR`, `RERANK`, `SKIP_VERIFY`. When a check
+holds what a driver read and it proves right, or a reader was fixed: `ONRC_ACCEPT_CHANGES`, `ONRC_REREAD`,
+`ANAF_ACCEPT_CHANGES` and `ANAF_REREAD`, each also an input of the workflow.
 
 ## License
 

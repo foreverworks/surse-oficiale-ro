@@ -2,10 +2,10 @@
 // an SRL, a PFA and an II, kept as one Markdown file per operation under onrc/<entity>/, with the
 // Internet Archive as the recorded fallback when onrc.ro cannot be read.
 
+import { realNet, type Net } from "../../pipeline/http.ts";
 import type { Driver } from "../types.ts";
 import { OPERATIONS, type Operation } from "./operations.ts";
 import { exportOnrc } from "./export.ts";
-import { realNet, type Net } from "./source.ts";
 import { syncOnrc } from "./sync.ts";
 
 /** The driver; `net` and `operations` are for tests, the nightly run uses the defaults. */

@@ -416,3 +416,74 @@ describe("rewriteLocation", () => {
     }
   });
 });
+
+describe("ANAF and Ministry of Finance routes", () => {
+  const get = (path: string) => decide("GET", at(path), secret, secret);
+  const D = "/static/10/Anaf/Declaratii_R";
+
+  it("forwards the pages and files the anaf driver reads", () => {
+    for (const path of [
+      `${D}/300.html`,
+      `${D}/descarcare_declaratii.htm`,
+      `${D}/situatiifinanciare/2025/1002_5_2025.html`,
+      `${D}/AplicatiiDec/structura_D300_v12.0.0_10022026.pdf`,
+      `${D}/AplicatiiDec/d300_v12_11022026.xml`,
+      `${D}/AplicatiiDec/d112_0726_140826.xsd`,
+      "/static/10/Anaf/Informatii_R/RO_SAFT_SchemaDefCod_16.02.2026.xlsx",
+      "/static/10/Anaf/Informatii_R/Servicii_web/doc_WS_V9.txt",
+      "/static/10/Anaf/Informatii_R/Ghid%20cod%20facturi_final%20v2.9.pdf",
+      "/static/10/Anaf/AsistentaContribuabili_r/Ghid_RO_eFactura.pdf",
+    ]) {
+      expect(get(`/anaf${path}`), path).toEqual({ kind: "forward", url: `https://static.anaf.ro${path}` });
+    }
+    for (const path of [
+      "/ro/web/efactura/informatii-tehnice",
+      "/ro/web/etransport/informatii-tehnice",
+      "/static/10/eFactura/prezentare%20api%20efactura.pdf",
+      "/static/10/eFactura/upload.html",
+      "/static/10/eFactura/ro16931-ubl-1.0.9.zip",
+      "/static/10/eTransport/schema_ETR_v2_20230126.xsd",
+      "/static/10/eTransport/eTransport-validation_v.2.0.2_12082024.sch",
+    ]) {
+      expect(get(`/mfinante${path}`), path).toEqual({ kind: "forward", url: `https://mfinante.gov.ro${path}` });
+    }
+  });
+
+  it("refuses every other path, the validator programs among them", () => {
+    for (const path of [
+      "/anaf/",
+      "/anaf/static/10/Anaf/Declaratii_R/",
+      `/anaf${D}/AplicatiiDec/D300Validator_11022026_2.zip`,
+      "/anaf/static/10/Anaf/legislatie/x.pdf",
+      "/anaf/static/3/Anaf/x.pdf",
+      `/anaf${D}/%2e%2e/x.pdf`,
+      `/anaf${D}/a%2fb.pdf`,
+      `/anaf${D}/../../../../admin/x.pdf`,
+      "/mfinante/",
+      "/mfinante/ro/web/efactura",
+      "/mfinante/ro/web/efactura/informatii-tehnice/",
+      "/mfinante/ro/web/site/informatii-tehnice",
+      "/mfinante/static/10/Mfp/x.pdf",
+      "/mfinante/static/10/eFactura/GenerareFactura.zip",
+      "/mfinante/static/10/eFactura/ro16931-ubl-1.0.9.zip.exe",
+      "/mfinante/static/10/eTransport/structura_ETR_v2_20221215.xls",
+    ]) {
+      expect(get(path), path).toMatchObject({ kind: "deny", status: 404 });
+    }
+  });
+
+  it("refuses query strings, other methods and a missing token", () => {
+    expect(get(`/anaf${D}/300.html?x=1`)).toMatchObject({ status: 403 });
+    expect(get("/mfinante/ro/web/efactura/informatii-tehnice?p_p_id=1")).toMatchObject({ status: 403 });
+    expect(decide("POST", at(`/anaf${D}/300.html`), secret, secret)).toMatchObject({ status: 405 });
+    expect(decide("GET", at(`/anaf${D}/300.html`), "", secret)).toMatchObject({ status: 401 });
+  });
+
+  it("passes on a redirect only to an allowed address", () => {
+    const from = `https://static.anaf.ro${D}/300.html`;
+    expect(rewriteLocation(`http://static.anaf.ro${D}/301.html`, from)).toBe(`/anaf${D}/301.html`);
+    expect(rewriteLocation("/static/10/eFactura/upload.html", "https://mfinante.gov.ro/x")).toBe("/mfinante/static/10/eFactura/upload.html");
+    expect(rewriteLocation("https://static.anaf.ro/login", from)).toBeNull();
+    expect(rewriteLocation("https://www.anaf.ro/", from)).toBeNull();
+  });
+});

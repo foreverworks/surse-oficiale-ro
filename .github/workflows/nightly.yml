@@ -18,6 +18,14 @@ on:
         description: Let the onrc change budget's holds pass, once the changes have been read and judged right
         type: boolean
         default: false
+      anaf_reread:
+        description: After a fix to the anaf readers, read every file again, also the unchanged ones
+        type: boolean
+        default: false
+      anaf_accept_changes:
+        description: Take the anaf texts and sheets the checks hold back, once they have been read and judged right
+        type: boolean
+        default: false
   schedule:
     - cron: "47 5 * * *"
   push:
@@ -56,6 +64,9 @@ jobs:
           git -C vendor/mcps checkout --quiet "$(cat .mcps-ref)"
           npm --prefix vendor/mcps ci --ignore-scripts --no-audit --no-fund
           npm --prefix vendor/mcps run build -w packages/mcp-kit -w servers/legislatie
+
+      # The anaf driver reads ANAF's PDFs with pdftotext.
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends poppler-utils
 
       # The data repo, with its full history: the export reads it, and the run pushes its new commits.
       # Checked out after every install, so no dependency's install script runs while the deploy key is on disk.
@@ -101,6 +112,8 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           ONRC_REREAD: ${{ inputs.onrc_reread && '1' || '' }}
           ONRC_ACCEPT_CHANGES: ${{ inputs.onrc_accept_changes && '1' || '' }}
+          ANAF_REREAD: ${{ inputs.anaf_reread && '1' || '' }}
+          ANAF_ACCEPT_CHANGES: ${{ inputs.anaf_accept_changes && '1' || '' }}
           SYNC_BUDGET_SECONDS: "7200"
           EMBED_BUDGET_SECONDS: "3600"
           RERANK: ${{ steps.golden.outputs.changed }}

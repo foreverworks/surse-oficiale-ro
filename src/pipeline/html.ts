@@ -1,4 +1,4 @@
-// A small, tolerant HTML reader for onrc.ro's Joomla articles. The pages are hand-edited: a `ul`
+// A small, tolerant HTML reader, written for onrc.ro's Joomla articles. The pages are hand-edited: a `ul`
 // sits directly inside an `ol`, `li` and `p` are not always closed, spans nest without end. This
 // builds a tree with the few auto-close rules those pages need and nothing more.
 

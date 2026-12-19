@@ -23,6 +23,8 @@ const LAW: readonly Act[] = [
   { key: "legea-31-1990", name: "Legea societăților", act: "Legea nr. 31/1990", docId: 798 },
   { key: "legea-196-2018", name: "Legea asociațiilor de proprietari", act: "Legea nr. 196/2018", docId: 203233 },
   { key: "oug-44-2008", name: "OUG privind PFA, întreprinderile individuale și familiale", act: "OUG nr. 44/2008", docId: 91808 },
+  { key: "oug-120-2021", name: "OUG privind sistemul național RO e-Factura", act: "OUG nr. 120/2021", docId: 247243 },
+  { key: "oug-41-2022", name: "OUG privind sistemul național RO e-Transport", act: "OUG nr. 41/2022", docId: 253801 },
   // The methodological norms of Legea nr. 265/2022 (art. 137 has the Minister of Justice issue them) are
   // not on the portal as an act of their own (searched 2026-12-13): nothing to list until they are.
 ];

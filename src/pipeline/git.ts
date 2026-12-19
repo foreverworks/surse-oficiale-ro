@@ -2,6 +2,8 @@
 // `git -C <dir>`, so nothing depends on the process's working directory.
 
 import { execFileSync, spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 /** Runs git in the repo at dir and returns its stdout. `date` (YYYY-MM-DD) sets the author and committer date. */
 export function git(dir: string, args: readonly string[], date?: string): string {
@@ -18,6 +20,23 @@ export function headSha(dir: string): string {
 export function commitDated(dir: string, paths: readonly string[], date: string, message: string): void {
   git(dir, ["add", "-A", "--", ...paths]);
   git(dir, ["commit", "-q", "-m", message], date);
+}
+
+/** Commits what changed in one driver's folder, dated `date`. False, and no commit, when nothing did. */
+export function commitChanges(dir: string, folder: string, date: string, message: string): boolean {
+  if (!existsSync(join(dir, folder))) return false;
+  git(dir, ["add", "-A", "--", folder]);
+  if (git(dir, ["diff", "--cached", "--name-only", "--", folder]).trim() === "") return false;
+  // A checkout with no identity of its own (a bare CI runner) commits as the pipeline.
+  let hasIdentity = true;
+  try {
+    git(dir, ["config", "user.email"]);
+  } catch {
+    hasIdentity = false; // git config exits 1 when the key is unset
+  }
+  const identity = hasIdentity ? [] : ["-c", "user.name=surse-oficiale-ro", "-c", "user.email=noreply@example.invalid"];
+  git(dir, [...identity, "commit", "-q", "-m", message], date);
+  return true;
 }
 
 /** How many commits the checkout holds that its branch on `origin` does not (all of them when origin has none). */

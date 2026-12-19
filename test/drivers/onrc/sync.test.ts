@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Operation } from "../../../src/drivers/onrc/operations.ts";
-import type { Net } from "../../../src/drivers/onrc/source.ts";
+import type { Net } from "../../../src/pipeline/http.ts";
 import { readUnit } from "../../../src/drivers/onrc/unit.ts";
 import { BASE, GOOD, MAINTENANCE, MOD, OPS, PFA, SEDII, TOKEN, harness, type Harness } from "./world.ts";
 
