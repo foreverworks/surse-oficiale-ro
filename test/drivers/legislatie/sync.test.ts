@@ -97,6 +97,29 @@ describe("syncActs", () => {
     expect(r.commits).toBe(0);
   });
 
+  it("starts an act at its first consolidation with numbered units, and refuses one without any later", async () => {
+    const text = { kind: "text" as const, number: "", label: "", text: "Fără puncte.", notes: [], path: [] };
+    const bare = (id: 11 | 12): ParsedDocument => ({ ...docs[id]!, articles: [], points: [text] });
+    const dir = dataRepo();
+    const first = await syncActs(ctx(dir), deps({ parseDocument: (html) => (html === "11" ? bare(11) : docs[12]!) }));
+    expect(first).toEqual({ publish: true, problems: [], commits: 1 });
+    expect(log(dir)[0]).toBe("2021-06-01|Codul: consolidation of 2021-06-01");
+    const later = await syncActs(ctx(dataRepo()), deps({ parseDocument: (html) => (html === "12" ? bare(12) : docs[11]!), page: async (id) => String(id), acts: [{ key: "cf", name: "Codul", act: "x", docId: 12 }] }));
+    expect(later.publish).toBe(false);
+  });
+
+  it("dates an act never consolidated with the day it came into force, when the list says it", async () => {
+    const basic: ParsedDocument = { ...docs[12]!, title: "ORDIN nr. 174 din 5 februarie 2026", form: { kind: "basic" }, versions: [] };
+    const act = { key: "o", name: "Ordinul", act: "OPANAF nr. 174/2026", docId: 12 };
+    const dated = async (acts: SyncDeps["acts"]) => {
+      const dir = dataRepo();
+      await syncActs(ctx(dir), deps({ acts, parseDocument: () => basic }));
+      return log(dir)[0]!.split("|")[0];
+    };
+    expect(await dated([{ ...act, inForce: "2026-02-09" }])).toBe("2026-02-09");
+    expect(await dated([act])).toBe("2026-02-05");
+  });
+
   it("reports a consolidation the parser refuses as a problem, and still may publish", async () => {
     const dir = dataRepo();
     const refusing = deps({

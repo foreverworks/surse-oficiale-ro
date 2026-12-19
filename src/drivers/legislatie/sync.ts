@@ -114,8 +114,9 @@ export async function syncActs(ctx: SyncContext, deps: SyncDeps): Promise<SyncRe
       const held = existsSync(indexPath) ? readIndex(readFileSync(indexPath, "utf8")).consolidation : undefined;
       const doc = await read(act.docId);
       newest.set(doc.docId, doc);
-      // A form never consolidated (the Constitution's) is one version, dated with the act's own date.
-      const single = doc.form.kind === "consolidated" ? doc.form.consolidatedOn : titleDate(doc.title);
+      // A form never consolidated (the Constitution's) is one version, dated with the day the act came
+      // into force when the list says it, else with the act's own date.
+      const single = doc.form.kind === "consolidated" ? doc.form.consolidatedOn : (act.inForce ?? titleDate(doc.title));
       const versions = doc.versions.length > 0 ? doc.versions : single ? [{ docId: doc.docId, consolidatedOn: single }] : [];
       if (versions.length === 0) log(`${act.key}: the portal lists no consolidation; skipped`);
       lists.push({ code: act.key, held, versions });
@@ -151,6 +152,15 @@ export async function syncActs(ctx: SyncContext, deps: SyncDeps): Promise<SyncRe
         log(`HOLLOW ${hollow.at(-1)}: the portal's page has no text; skipped`);
         continue;
       }
+      if (!existsSync(dataPath(act.key, "index.md")) && unitsOf(doc, act.key, "").length === 0) {
+        // The first consolidations of some acts have text but no numbered unit the parser can name (the
+        // accounting regulations of OMFP 1802/2014 before 2017-06-21). With nothing held there is
+        // nothing to lose: the act starts at its first consolidation with units. Once an act holds
+        // units, a consolidation without any is refused in commit().
+        hollow.push(`${p.code} ${p.date} (document ${p.docId})`);
+        log(`HOLLOW ${hollow.at(-1)}: no numbered unit in its text; skipped`);
+        continue;
+      }
       if (doc.form.kind === "consolidated" && doc.form.consolidatedOn !== p.date) {
         log(`${p.code}: document ${p.docId} says ${doc.form.consolidatedOn}, its list said ${p.date}; using the list's date`);
       }
@@ -159,7 +169,7 @@ export async function syncActs(ctx: SyncContext, deps: SyncDeps): Promise<SyncRe
       log(`${p.code} ${p.date} (document ${p.docId}): ${r.changed} changed, ${r.removed} removed, ${r.units} units [${done}/${todo.length}]`);
     }
 
-    if (hollow.length > 0) log(`${hollow.length} consolidations published without text, skipped:\n${hollow.join("\n")}`);
+    if (hollow.length > 0) log(`${hollow.length} consolidations without text or numbered units, skipped:\n${hollow.join("\n")}`);
     if (refused.length > 0) {
       log(`${refused.length} consolidations the parser refused, left out:\n${refused.join("\n")}`);
       problems.push(...refused.map((r) => `legislatie: the parser refused ${r}`));

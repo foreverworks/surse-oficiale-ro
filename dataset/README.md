@@ -66,7 +66,15 @@ point, or annex):
   265/2022 where the portal has them;
 - Legea societăților nr. 31/1990;
 - Legea nr. 196/2018 privind asociațiile de proprietari;
-- OUG nr. 44/2008 (PFA, II, IF).
+- OUG nr. 44/2008 (PFA, II, IF);
+- the orders of ANAF and of the Ministry of Finance behind the common tax declarations (forms 100,
+  101, 112, 205, 212, 300, 301, 390, 394, D406 and C168), electronic filing and SPV, RO e-Factura,
+  RO e-Transport, RO e-TVA, and the accounting rules (OMFP 1802/2014, 170/2015, 2634/2015), with
+  their annexes where the portal has them as text. An order that only amends another is not listed:
+  its changes are in the consolidations of the order it amends.
+
+An act's versions start at the first consolidation the portal has with readable units, which can be
+later than the day the act came into force.
 
 The texts come from the Ministry of Justice's Portal Legislativ,
 [legislatie.just.ro](https://legislatie.just.ro). A consolidated text is a working document: only
