@@ -13,12 +13,12 @@
   },
   "dependencies": {
     "@duckdb/node-api": "2.0.1-r.1",
-    "@huggingface/hub": "2.18.1",
+    "@huggingface/hub": "2.19.0",
     "fflate": "0.8.4"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "vitest": "5.1.2"
   }
 }
