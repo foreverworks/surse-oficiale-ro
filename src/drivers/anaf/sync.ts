@@ -19,6 +19,7 @@ import { decodeText, htmlText, openapiText, pdfText, pdftotext, sheetsOf, xmlTex
 import { currentFiles, firstMatch, linksOf, newestYear, parseVersions, type FormVersion } from "./page.ts";
 import { DOCS, FORMS, type Doc, type Form, type Kind, type Reader } from "./sources.ts";
 import { content, readUnit, writeUnit, type Unit } from "./unit.ts";
+import { describeError } from "../../pipeline/errors.ts";
 
 /** More than this share of the documents unreadable in one night holds the config. */
 export const MAX_UNREADABLE = 0.25;
@@ -132,7 +133,7 @@ interface Target {
   readonly read: Reader;
 }
 
-const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const reason = (e: unknown) => describeError(e);
 
 /** Only files whose text is not the file itself are kept as downloaded. */
 const keptAs = (url: string): string | null => (/\.(?:pdf|xlsx|zip)$/i.test(url) ? `anaf/files/${basename(decodeURIComponent(new URL(url).pathname)).replace(/\s+/g, "_")}` : null);

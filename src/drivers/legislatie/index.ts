@@ -14,6 +14,7 @@ import { exportArticles } from "./export.ts";
 import { syncActs, type SyncDeps } from "./sync.ts";
 import type { ParsedDocument } from "./units.ts";
 import { fetchRetrying } from "../../pipeline/retry.ts";
+import { describeError } from "../../pipeline/errors.ts";
 
 interface Code extends Act { title: string }
 interface Portal { page(docId: number): Promise<{ html: string }> }
@@ -76,7 +77,7 @@ export function makeLegislatieDriver(options: LegislatieOptions = {}): Driver {
         }
         return await syncActs(ctx, await loadDeps(options, ctx.egress));
       } catch (e) {
-        return { publish: false, problems: [`legislatie: ${e instanceof Error ? e.message : String(e)}`], commits: 0 };
+        return { publish: false, problems: [`legislatie: ${describeError(e)}`], commits: 0 };
       }
     },
     export: exportArticles,

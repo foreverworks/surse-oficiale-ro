@@ -13,6 +13,7 @@ import { commitDated } from "../../pipeline/git.ts";
 import { readIndex, readUnit, writeIndex, writeUnit } from "../../pipeline/format.ts";
 import type { Act } from "./acts.ts";
 import { pending, sameUnit, titleDate, unitsOf, type ParsedDocument } from "./units.ts";
+import { describeError } from "../../pipeline/errors.ts";
 
 /** What the sync needs of the legislatie server's parser and portal client, so a test can stand in for them. */
 export interface SyncDeps {
@@ -53,7 +54,7 @@ export async function syncActs(ctx: SyncContext, deps: SyncDeps): Promise<SyncRe
         return await deps.page(docId);
       } catch (e) {
         if (attempt >= ATTEMPTS || refusal(e) !== undefined) throw e;
-        log(`document ${docId}: ${e instanceof Error ? e.message : String(e)}; trying again (${attempt}/${ATTEMPTS - 1})`);
+        log(`document ${docId}: ${describeError(e)}; trying again (${attempt}/${ATTEMPTS - 1})`);
         await new Promise((r) => setTimeout(r, (deps.retryMs ?? 30_000) * attempt));
       }
     }
@@ -179,6 +180,6 @@ export async function syncActs(ctx: SyncContext, deps: SyncDeps): Promise<SyncRe
   } catch (e) {
     // The portal or the checks failed part-way: what was committed stays (the next run starts after it),
     // and the Hub keeps the config's previous files.
-    return { publish: false, problems: [`legislatie: ${e instanceof Error ? e.message : String(e)}`], commits };
+    return { publish: false, problems: [`legislatie: ${describeError(e)}`], commits };
   }
 }

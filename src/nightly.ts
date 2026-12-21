@@ -37,6 +37,7 @@ import type { Driver, Egress, SyncResult } from "./drivers/types.ts";
 import { embedTexts, type EmbedOptions, type EmbedResult } from "./pipeline/embed.ts";
 import { git, headSha, unpushed } from "./pipeline/git.ts";
 import { DEFAULT_DATASET, publish, type PublishOptions, type PublishResult } from "./pipeline/upload.ts";
+import { describeError } from "./pipeline/errors.ts";
 
 export interface NightlyConfig {
   readonly dataDir: string;
@@ -144,7 +145,7 @@ export async function runNightly(config: NightlyConfig, drivers: readonly Driver
         log: say(d.name),
       });
     } catch (e) {
-      r = { publish: false, problems: [`${d.name}: ${e instanceof Error ? e.message : String(e)}`], commits: 0 };
+      r = { publish: false, problems: [`${d.name}: ${describeError(e)}`], commits: 0 };
     }
     results.set(d.name, r);
     problems.push(...r.problems);
@@ -156,7 +157,7 @@ export async function runNightly(config: NightlyConfig, drivers: readonly Driver
       stages.push(config.dataDir);
     } catch (e) {
       // Without the commits on the remote, a dataset tagged with HEAD would name a commit nobody can read.
-      problems.push(`pushing the data repo failed: ${e instanceof Error ? e.message : String(e)}`);
+      problems.push(`pushing the data repo failed: ${describeError(e)}`);
       return { problems, published: [], uploaded: undefined };
     }
   }
@@ -187,7 +188,7 @@ export async function runNightly(config: NightlyConfig, drivers: readonly Driver
       published.push(d.name);
     } catch (e) {
       // This config keeps its previous files on the Hub; the others still go out.
-      problems.push(`${d.name}: building the dataset failed: ${e instanceof Error ? e.message : String(e)}`);
+      problems.push(`${d.name}: building the dataset failed: ${describeError(e)}`);
     }
   }
 
@@ -198,7 +199,7 @@ export async function runNightly(config: NightlyConfig, drivers: readonly Driver
       uploaded = r.changed;
       if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `changed=${r.changed}\n`);
     } catch (e) {
-      problems.push(`upload failed: ${e instanceof Error ? e.message : String(e)}`);
+      problems.push(`upload failed: ${describeError(e)}`);
     }
   } else if (config.dryRun) {
     console.log(`dry run: built ${published.join(", ") || "nothing"} in ${config.outDir}, nothing uploaded`);

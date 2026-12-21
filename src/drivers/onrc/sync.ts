@@ -15,6 +15,7 @@ import { OPERATIONS, pageUrl, rawSlug, type Operation } from "./operations.ts";
 import { detailSanity, fileName, fold, legalBasis, pageSanity, parsePage, renderBody as renderPageBody, type Document, type ParsedPage, type Section } from "./page.ts";
 import { Source, type Got, type Outcome } from "./source.ts";
 import { contentKey, readUnit, renderBody, unitPath, writeRaw, writeUnit, type Unit } from "./unit.ts";
+import { describeError } from "../../pipeline/errors.ts";
 
 /** A unit that loses more than this share of its documents in one night holds the config. */
 export const MAX_DOCUMENT_LOSS = 0.5;
@@ -174,7 +175,7 @@ export async function syncOnrc(ctx: SyncContext, net: Net, operations: readonly 
     try {
       parsed = parsePage(html);
     } catch (e) {
-      problems.push(`${url}: ${e instanceof Error ? e.message : String(e)}`);
+      problems.push(`${url}: ${describeError(e)}`);
       return { url, ops, problems, warnings };
     }
 

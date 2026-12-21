@@ -7,6 +7,7 @@ import type { Net } from "../../pipeline/http.ts";
 import { fetchRetrying, transient, type Retry } from "../../pipeline/retry.ts";
 import type { Egress } from "../types.ts";
 import { dayTimestamp, requestFor, snapshotDate, snapshotUrl, type Target } from "./urls.ts";
+import { describeError } from "../../pipeline/errors.ts";
 
 /** What a read returns: the bytes, and where they were read, for the unit's `read_from`. */
 export interface Got {
@@ -92,7 +93,7 @@ export class Source {
       try {
         res = await fetchRetrying(send, retry);
       } catch (e) {
-        return { ok: false, reason: e instanceof Error ? e.message : String(e) };
+        return { ok: false, reason: describeError(e) };
       }
       if (archive && res.status === 429) {
         if (throttled >= THROTTLE_ATTEMPTS) {
