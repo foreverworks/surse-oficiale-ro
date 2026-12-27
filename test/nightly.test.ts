@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import type { Driver } from "../src/drivers/types.ts";
-import { configFromEnv, runNightly, type NightlyConfig, type Stages } from "../src/nightly.ts";
+import { configFromEnv, realStages, runNightly, type NightlyConfig, type Stages } from "../src/nightly.ts";
+import { commitChanges } from "../src/pipeline/git.ts";
 
 const roots: string[] = [];
 afterAll(() => roots.forEach((r) => rmSync(r, { recursive: true, force: true })));
@@ -61,6 +62,25 @@ function config(dataDir: string, over: Partial<NightlyConfig> = {}): NightlyConf
 }
 
 describe("runNightly", () => {
+  it("pushes a run whose only commit is checked.json", async () => {
+    const dir = dataRepo("legislatie");
+    const remote = mkdtempSync(join(tmpdir(), "remote-"));
+    roots.push(remote);
+    const git = (at: string, ...args: string[]) => execFileSync("git", ["-C", at, ...args], { encoding: "utf8" });
+    git(remote, "init", "-q", "--bare", "-b", "main");
+    git(dir, "remote", "add", "origin", remote);
+    git(dir, "push", "-q", "origin", "HEAD:main");
+    git(dir, "fetch", "-q", "origin");
+    const checks = driver("legislatie", async ({ dataDir }) => {
+      writeFileSync(join(dataDir, "legislatie/checked.json"), "{}\n");
+      commitChanges(dataDir, "legislatie/checked.json", "2026-03-02", "checked");
+      return { publish: true, problems: [], commits: 1 };
+    });
+    const r = await runNightly(config(dir, { syncOnly: true, pushData: true }), [checks], { ...stages().s, push: realStages.push });
+    expect(r.problems).toEqual([]);
+    expect(git(remote, "rev-parse", "main")).toBe(git(dir, "rev-parse", "HEAD"));
+  });
+
   it("publishes every config in one commit, with its embeddings, and verifies the published dataset", async () => {
     const { s, calls } = stages();
     const r = await runNightly(config(dataRepo("legislatie", "onrc")), [driver("legislatie", ok), driver("onrc", ok)], s);

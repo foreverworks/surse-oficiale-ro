@@ -2,13 +2,15 @@
 // The parser is the legislatie server's (foreverworks/mcps, servers/legislatie); these types are
 // the part of its LegalDocument this mirror reads.
 
-import { normaliseText, unitFile, type Unit } from "../../pipeline/format.ts";
+import { normaliseText, unitFile, type ActFile, type Passage, type Unit } from "../../pipeline/format.ts";
 
 export interface ParsedDocument {
   readonly docId: number;
   readonly title: string;
   readonly form: { readonly kind: "consolidated"; readonly consolidatedOn: string } | { readonly kind: "basic" };
   readonly versions: ReadonlyArray<{ readonly docId: number; readonly consolidatedOn: string }>;
+  readonly preamble: string;
+  readonly outline: ReadonlyArray<Readonly<ActFile["divisions"][number]>>;
   readonly articles: ReadonlyArray<{ readonly number: string; readonly label: string; readonly heading: string; readonly text: string; readonly notes: readonly string[]; readonly path: readonly string[] }>;
   readonly points: ReadonlyArray<{ readonly kind: "point" | "text"; readonly number: string; readonly label: string; readonly text: string; readonly notes: readonly string[]; readonly path: readonly string[] }>;
   readonly annexes: ReadonlyArray<{ readonly label: string; readonly name: string; readonly text: string; readonly notes: readonly string[]; readonly path: readonly string[] }>;
@@ -43,6 +45,38 @@ function lettersOf(d: Draft): Draft {
   };
 }
 
+type Point = ParsedDocument["points"][number];
+type Annex = ParsedDocument["annexes"][number];
+
+// Unnumbered text between points has no stable name across consolidations, and neither has an
+// annex without a label: they get no unit file, and act.json keeps them.
+const isUnitPoint = (p: Point) => p.kind === "point" && p.number !== "";
+const isUnitAnnex = (a: Annex) => a.label.trim() !== "";
+
+/** What act.json holds of a consolidation read from `doc`, with the units' letters and body text. */
+export function actFileOf(doc: ParsedDocument, consolidation: string): ActFile {
+  const body = (s: string) => normaliseText(bodyText(s));
+  const part = (p: { readonly path: readonly string[]; readonly text: string; readonly notes: readonly string[] }) => ({
+    path: p.path.map(romanianLetters), text: body(p.text), notes: p.notes.map(body).filter((n) => n !== ""),
+  });
+  const points = doc.points.flatMap((p, position): Passage[] =>
+    isUnitPoint(p) ? [] : [{ list: "points", position, kind: p.kind, number: p.number, label: romanianLetters(p.label), name: "", ...part(p) }]);
+  const annexes = doc.annexes.flatMap((a, position): Passage[] =>
+    isUnitAnnex(a) ? [] : [{ list: "annexes", position, kind: "annex", number: "", label: romanianLetters(a.label), name: romanianLetters(a.name), ...part(a) }]);
+  return {
+    title: romanianLetters(doc.title),
+    form: doc.form.kind,
+    consolidation,
+    document_id: doc.docId,
+    versions: doc.versions.map((v) => ({ document_id: v.docId, consolidated_on: v.consolidatedOn })),
+    preamble: body(doc.preamble),
+    divisions: doc.outline.map((d) => ({
+      kind: d.kind, label: romanianLetters(d.label), name: romanianLetters(d.name), depth: d.depth, firstArticle: d.firstArticle, lastArticle: d.lastArticle,
+    })),
+    passages: [...points, ...annexes],
+  };
+}
+
 /** The units of a consolidation, in the act's order, each with the file it goes to. */
 export function unitsOf(doc: ParsedDocument, code: string, source: string): Array<{ file: string; unit: Draft }> {
   const asWritten: Draft[] = [
@@ -50,12 +84,11 @@ export function unitsOf(doc: ParsedDocument, code: string, source: string): Arra
       code, kind: "article", article: a.number, path: [...a.path], source,
       title: a.heading ? `${a.label} - ${a.heading}` : a.label, text: a.text, notes: [...a.notes],
     })),
-    // Unnumbered text between points has no stable name across consolidations; it is left out.
-    ...doc.points.filter((p) => p.kind === "point" && p.number !== "").map((p): Draft => ({
+    ...doc.points.filter(isUnitPoint).map((p): Draft => ({
       code, kind: "point", article: p.number, path: [...p.path], source,
       title: [...p.path, `punctul ${p.number}`].join(", "), text: p.text, notes: [...p.notes],
     })),
-    ...doc.annexes.filter((a) => a.label.trim() !== "").map((a): Draft => ({
+    ...doc.annexes.filter(isUnitAnnex).map((a): Draft => ({
       code, kind: "annex", article: a.label.trim(), path: [...a.path], source,
       title: a.name ? `${a.label.trim()} - ${a.name.replace(/\s+/g, " ").trim()}` : a.label.trim(), text: a.text, notes: [...a.notes],
     })),

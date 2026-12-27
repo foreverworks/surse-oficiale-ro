@@ -14,7 +14,7 @@
 // Workers AI allocation is a warning, not a failure: it is the account's limit, not the dataset's fault.
 //
 //   node src/pipeline/verify.ts [base] [--rerank] [--write-baseline]
-//   base: a folder with legislatie/articles.parquet and legislatie/embeddings-bge-m3.parquet, or hf://datasets/foreverworks/surse-oficiale-ro (default)
+//   base: a folder with the legislatie config's files and its embeddings, or hf://datasets/foreverworks/surse-oficiale-ro (default)
 //   GOLDEN_VECTOR_CACHE: the question vectors' cache file (default .cache/golden-vectors.json)
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -46,6 +46,16 @@ const [count] = await rows<{ article_versions: number; in_force: number }>(
   `select count(*)::int as article_versions, count(*) filter (where valid_to is null)::int as in_force from ${file("legislatie/articles.parquet")}`);
 console.log(count);
 let failed = count!.in_force > 0 ? 0 : 1;
+
+// Every act's newest consolidation has its row, so a reader can put its units in order.
+const [listed] = await rows<{ consolidations: number; missing: number }>(
+  `select (select count(*)::int from ${file("legislatie/consolidations.parquet")}) as consolidations, count(*)::int as missing
+   from ${file("legislatie/acts.parquet")} a anti join ${file("legislatie/consolidations.parquet")} c using (code, consolidation)`);
+console.log(listed);
+if (listed!.missing > 0) {
+  failed++;
+  console.log(`FAILED: ${listed!.missing} acts have no row in consolidations.parquet for the consolidation they hold`);
+}
 
 // Every chunk in force, once, so each question is a scan of memory and not of the Hub. A unit is a
 // file: the fiscal norms number their points again in every title, so code and number are not unique.

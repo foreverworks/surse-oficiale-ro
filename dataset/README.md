@@ -21,6 +21,8 @@ configs:
     data_files: legislatie/embeddings-bge-m3.parquet
   - config_name: legislatie-acts
     data_files: legislatie/acts.parquet
+  - config_name: legislatie-consolidations
+    data_files: legislatie/consolidations.parquet
   - config_name: onrc
     data_files: onrc/requirements.parquet
   - config_name: onrc-embeddings
@@ -46,7 +48,8 @@ Parquet with a dense embedding of every text (BGE-M3). Three sources so far, eac
 
 Each source has a config with its texts and a config with the embeddings of those texts:
 `legislatie` and `legislatie-embeddings`, `onrc` and `onrc-embeddings`, `anaf` and
-`anaf-embeddings`. `legislatie-acts` lists the acts `legislatie` holds.
+`anaf-embeddings`. `legislatie-acts` lists the acts `legislatie` holds, and
+`legislatie-consolidations` the consolidations of each, with what its unit rows do not carry.
 
 The data is built every night from the Git repository
 [foreverworks/surse-oficiale-ro-data](https://github.com/foreverworks/surse-oficiale-ro-data),
@@ -82,7 +85,12 @@ point, or annex):
   its changes are in the consolidations of the order it amends.
 
 An act's versions start at the first consolidation the portal has with readable units, which can be
-later than the day the act came into force.
+later than the day the act came into force. A consolidation whose page holds no text, or text the
+parser refuses, is skipped: the versions around it are kept, and `versions` in
+`legislatie/consolidations.parquet` still lists it.
+
+An annex labelled just `ANEXA` (its file is `anexa.md`) is a unit like the others. Earlier builds
+left these annexes out of `legislatie`.
 
 The texts come from the Ministry of Justice's Portal Legislativ,
 [legislatie.just.ro](https://legislatie.just.ro). A consolidated text is a working document: only
@@ -188,6 +196,32 @@ a reader does not need any other service to know which acts `legislatie` covers.
 | `consolidation` | date | The in-force date of the newest consolidation the data repository holds |
 | `document_id` | int | The portal's document id of that consolidation |
 | `source_url` | string | The portal page of that consolidation |
+| `checked_at` | timestamp, null | When a run last read every act's newest page on the portal and recorded what it lists (UTC); the same for every act, and null before the first such run |
+
+### `legislatie/consolidations.parquet`
+
+One row per act and consolidation the data repository holds. It gives the order of the units of an
+act as it read after that consolidation, and the parts of the page that are no unit. A unit's text
+on that day is the row of `legislatie/articles.parquet` whose `file` is `legislatie/<code>/<unit>`,
+with `valid_from <= consolidation` and `valid_to` null or later.
+
+`title`, `preamble`, `divisions`, `passages`, `form` and `versions` are known for the
+consolidations committed since this file was introduced, and for the one each act held then; for the
+older ones they are null.
+
+| Column | Type | Meaning |
+|---|---|---|
+| `code` | string | The act's key, the `code` of `legislatie/articles.parquet` |
+| `consolidation` | date | The in-force date of the consolidation |
+| `document_id` | int | The portal's document id of the consolidation |
+| `source_url` | string | The portal page of the consolidation |
+| `title` | string, null | The act's title as the page heads it |
+| `preamble` | string, null | The text before the first article; empty when there is none |
+| `units` | list of string | The units' file names, in the act's order, e.g. `art-1.md` |
+| `divisions` | string (JSON), null | The act's outline: `[{kind, label, name, depth, firstArticle?, lastArticle?}]` |
+| `passages` | string (JSON), null | The parts of the page that are no unit, such as unnumbered text between points: `[{list, position, kind, number, label, name, path, text, notes}]`, where `list` is `points` or `annexes` and `position` is the part's place in that list, counted from 0, units included |
+| `form` | string, null | `consolidated`, or `basic` for an act the portal has never consolidated |
+| `versions` | string (JSON), null | Every consolidation the portal has, as the page listed them: `[{document_id, consolidated_on}]`. It includes the ones this dataset skipped because their page held no text. In an act's newest row it can name a date later than the row's own: that consolidation is not held |
 
 ### `onrc/requirements.parquet`
 

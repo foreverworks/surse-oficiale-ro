@@ -61,6 +61,7 @@ async function loadDeps(options: LegislatieOptions, egress: Egress | undefined):
   });
   return {
     acts: actsOf(CODES, LAWS, options.only),
+    partial: options.only !== undefined,
     pageUrl,
     parseDocument,
     page: async (docId) => (await portal.page(docId)).html,

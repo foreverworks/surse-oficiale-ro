@@ -45,6 +45,38 @@ export interface CodeIndex {
   units: Array<{ file: string; title: string }>;
 }
 
+/** What act.json says of one consolidation of an act: all that its unit files do not keep. */
+export interface ActFile {
+  title: string;
+  form: "consolidated" | "basic";
+  /** The in-force date of the consolidation it describes. */
+  consolidation: string;
+  /** The portal's document id of the page it was read from. */
+  document_id: number;
+  /** Every consolidation that page lists, also those the mirror skipped. */
+  versions: Array<{ document_id: number; consolidated_on: string }>;
+  preamble: string;
+  /** The act's outline, as the parser gives it. */
+  divisions: Array<{ kind: string; label: string; name: string; depth: number; firstArticle?: string | undefined; lastArticle?: string | undefined }>;
+  /** The parts of the page that are no unit file, each with its place in the parsed list it comes from. */
+  passages: Passage[];
+}
+
+export interface Passage {
+  list: "points" | "annexes";
+  position: number;
+  kind: "point" | "text" | "annex";
+  number: string;
+  label: string;
+  name: string;
+  path: string[];
+  text: string;
+  notes: string[];
+}
+
+/** A unit file's name, as unitFile writes it: art-291.md, pct-titlul-ii-37.md, anexa-nr-1.md, anexa.md. */
+export const UNIT_NAME = /^(?:(?:art|pct)-[^/]+|anexa[^/]*)\.md$/;
+
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NOTES = "## Note";
 
@@ -152,6 +184,17 @@ export function writeIndex(ix: CodeIndex): string {
     ["document_id", ix.documentId],
     ["source", ix.source],
   ]) + `\n\n# ${ix.title}\n\n${ix.act}, consolidated form in force from ${ix.consolidation}. Source: ${ix.source}\n\n${toc}\n`;
+}
+
+/** The files an index.md lists, in the act's order. */
+export function indexedFiles(file: string): string[] {
+  return [...file.matchAll(/^- \[.*\]\(([^()\s]+\.md)\)$/gm)].map((m) => m[1]!);
+}
+
+/** JSON with one key, and one item of a list, per line, so a change shows as few lines in a diff. */
+export function writeActFile(act: ActFile): string {
+  const value = (v: unknown) => (Array.isArray(v) && v.length > 0 ? `[\n${v.map((item) => `    ${JSON.stringify(item)}`).join(",\n")}\n  ]` : JSON.stringify(v));
+  return `{\n${Object.entries(act).map(([k, v]) => `  ${JSON.stringify(k)}: ${value(v)}`).join(",\n")}\n}\n`;
 }
 
 export function readIndex(file: string): Omit<CodeIndex, "units"> {
