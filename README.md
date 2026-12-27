@@ -52,8 +52,20 @@ fallback):
 5. The golden questions (`golden/`) are asked of the published legislation: where does the article
    that answers each question rank? A drop of more than one question's worth fails the run.
 
-The portal does not answer GitHub's runners, so the run reaches the sources through `worker/`, a
+ONRC's site does not answer GitHub's runners, so the run reaches the sources through `worker/`, a
 Cloudflare Worker that forwards only the pages the drivers read, to callers holding its token.
+
+The Portal Legislativ refuses both GitHub's runners and, since 2026-12-22, requests from Cloudflare
+Workers. So `legislatie` is synced by another machine, earlier in the night, which reads the portal
+directly under the parser's own user agent, one page every 5 seconds, and pushes the new commits to
+the data repo:
+
+```sh
+DATA_DIR=data DATA_PUSH=true SYNC_ONLY=true SYNC_DRIVERS=legislatie npm run nightly
+```
+
+The workflow names it in `SYNC_ELSEWHERE`: it does not read that source, and builds and publishes
+what the data repo holds. A failed sync there is reported there, not by this workflow.
 
 The workflow runs only in `foreverworks/surse-oficiale-ro`. Its secrets: `DATA_DEPLOY_KEY` (a
 deploy key that can write to the data repo only), `EGRESS_URL`, `EGRESS_TOKEN`, `HF_TOKEN`,
@@ -102,7 +114,7 @@ A dry run commits to the local checkout of the data repo and builds `out/`, and 
 nothing. The settings, all environment variables (`src/nightly.ts` lists them): `DATA_DIR`,
 `EGRESS_URL` and `EGRESS_TOKEN` (both or neither), `HF_TOKEN`, `HF_DATASET`,
 `SYNC_BUDGET_SECONDS`, `EMBED_BUDGET_SECONDS`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`,
-`SYNC_DRIVERS`, `SYNC_CODES`, `DRY_RUN`, `DATA_PUSH`, `OUT_DIR`, `RERANK`, `SKIP_VERIFY`. When a check
+`SYNC_DRIVERS`, `SYNC_ELSEWHERE`, `SYNC_ONLY`, `SYNC_CODES`, `DRY_RUN`, `DATA_PUSH`, `OUT_DIR`, `RERANK`, `SKIP_VERIFY`. When a check
 holds what a driver read and it proves right, or a reader was fixed: `ONRC_ACCEPT_CHANGES`, `ONRC_REREAD`,
 `ANAF_ACCEPT_CHANGES` and `ANAF_REREAD`, each also an input of the workflow.
 

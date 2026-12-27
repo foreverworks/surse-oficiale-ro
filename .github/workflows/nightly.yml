@@ -114,6 +114,10 @@ jobs:
           ONRC_ACCEPT_CHANGES: ${{ inputs.onrc_accept_changes && '1' || '' }}
           ANAF_REREAD: ${{ inputs.anaf_reread && '1' || '' }}
           ANAF_ACCEPT_CHANGES: ${{ inputs.anaf_accept_changes && '1' || '' }}
+          # The Portal Legislativ refuses requests that come through a Cloudflare Worker since 2026-12-22, and
+          # GitHub's runners before that. Another machine syncs it into the data repo earlier in the night
+          # (SYNC_ONLY); this run builds and publishes what is there.
+          SYNC_ELSEWHERE: legislatie
           SYNC_BUDGET_SECONDS: "7200"
           EMBED_BUDGET_SECONDS: "3600"
           RERANK: ${{ steps.golden.outputs.changed }}

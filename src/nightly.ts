@@ -22,6 +22,10 @@
 //   SYNC_BUDGET_SECONDS                stop starting new work in the syncs after this long (default: no limit)
 //   EMBED_BUDGET_SECONDS               stop embedding new texts after this long (default: no limit)
 //   SYNC_DRIVERS                       run only these drivers, comma separated (default: all)
+//   SYNC_ELSEWHERE                     drivers another machine syncs, comma separated: here they are only
+//                                      built and published, from what the data repo already holds
+//   SYNC_ONLY=true                     sync and push the data repo, build and publish nothing: the other
+//                                      half of SYNC_ELSEWHERE, for a machine the source accepts
 //   DRY_RUN=true                       build out/ and verify it, but push and upload nothing
 //   DATA_PUSH=true                     push the data repo's new commits (the workflow sets it)
 //   OUT_DIR                            where the dataset is built (default out)
@@ -49,6 +53,10 @@ export interface NightlyConfig {
   readonly embedBudgetMs: number;
   /** The driver names to run; undefined for all. */
   readonly only: readonly string[] | undefined;
+  /** The drivers another machine syncs: built here from the data repo, their source not read. */
+  readonly elsewhere: readonly string[];
+  /** Sync and push, then stop before anything is built. */
+  readonly syncOnly: boolean;
   readonly dryRun: boolean;
   readonly pushData: boolean;
   readonly rerank: boolean;
@@ -61,9 +69,11 @@ export function configFromEnv(env: NodeJS.ProcessEnv): NightlyConfig {
   const token = env.EGRESS_TOKEN || undefined;
   if ((url === undefined) !== (token === undefined)) throw new Error("set both EGRESS_URL and EGRESS_TOKEN, or neither");
   const seconds = (v: string | undefined) => Number(v || "Infinity") * 1000;
-  const only = env.SYNC_DRIVERS?.split(",").map((s) => s.trim()).filter(Boolean);
+  const names = (v: string | undefined) => (v ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const only = names(env.SYNC_DRIVERS);
   const dryRun = env.DRY_RUN === "true";
-  if (!dryRun && !env.HF_TOKEN) throw new Error("HF_TOKEN is not set (DRY_RUN=true builds without uploading)");
+  const syncOnly = env.SYNC_ONLY === "true";
+  if (!dryRun && !syncOnly && !env.HF_TOKEN) throw new Error("HF_TOKEN is not set (DRY_RUN=true builds without uploading)");
   return {
     dataDir: resolve(env.DATA_DIR),
     outDir: resolve(env.OUT_DIR || "out"),
@@ -72,7 +82,9 @@ export function configFromEnv(env: NodeJS.ProcessEnv): NightlyConfig {
     dataset: env.HF_DATASET || DEFAULT_DATASET,
     syncBudgetMs: seconds(env.SYNC_BUDGET_SECONDS),
     embedBudgetMs: seconds(env.EMBED_BUDGET_SECONDS),
-    only: only && only.length > 0 ? only : undefined,
+    only: only.length > 0 ? only : undefined,
+    elsewhere: names(env.SYNC_ELSEWHERE),
+    syncOnly,
     dryRun,
     pushData: env.DATA_PUSH === "true" && !dryRun,
     rerank: env.RERANK === "true",
@@ -133,8 +145,18 @@ export async function runNightly(config: NightlyConfig, drivers: readonly Driver
     return { problems: [`unknown driver in SYNC_DRIVERS: ${config.only.join(",")}`], published: [], uploaded: undefined };
   }
 
+  const unknown = config.elsewhere.filter((name) => !drivers.some((d) => d.name === name));
+  if (unknown.length > 0) {
+    return { problems: [`unknown driver in SYNC_ELSEWHERE: ${unknown.join(",")}`], published: [], uploaded: undefined };
+  }
+
   const results = new Map<string, SyncResult>();
   for (const d of selected) {
+    if (config.elsewhere.includes(d.name)) {
+      results.set(d.name, { publish: true, problems: [], commits: 0 });
+      console.log(`${d.name}: synced by another machine; built from the data repo as it is`);
+      continue;
+    }
     let r: SyncResult;
     try {
       r = await d.sync({
@@ -161,6 +183,8 @@ export async function runNightly(config: NightlyConfig, drivers: readonly Driver
       return { problems, published: [], uploaded: undefined };
     }
   }
+
+  if (config.syncOnly) return { problems, published: [], uploaded: undefined };
 
   const gitSha = headSha(config.dataDir);
   const published: string[] = [];

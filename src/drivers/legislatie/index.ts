@@ -27,6 +27,12 @@ export interface LegislatieOptions {
   readonly htmlCache?: string;
 }
 
+/**
+ * One request every 5 s. The nights that worked read a page every 4 s or so; read faster, the portal
+ * answered 429 after a few dozen pages, at one a second and at one every 2 s alike (2026-12-27).
+ */
+const PACE = { ratePerSec: 0.2, burst: 1 } as const;
+
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
 /** The parser's codes first, then the laws, and a key named twice is an error. */
@@ -49,7 +55,10 @@ async function loadDeps(options: LegislatieOptions, egress: Egress | undefined):
   const { CODES, pageUrl } = (await load("domain/acts.js")) as { CODES: readonly Code[]; pageUrl(docId: number): string };
   const { parseDocument } = (await load("domain/page.js")) as { parseDocument(html: string, docId: number): ParsedDocument };
   const { makePortal } = (await load("infra/portal.js")) as { makePortal(now: () => number, options?: object): Portal };
-  const portal = makePortal(Date.now, egress ? { base: egress.base, headers: { authorization: `Bearer ${egress.token}` } } : {});
+  const portal = makePortal(Date.now, {
+    pace: PACE,
+    ...(egress ? { base: egress.base, headers: { authorization: `Bearer ${egress.token}` } } : {}),
+  });
   return {
     acts: actsOf(CODES, LAWS, options.only),
     pageUrl,

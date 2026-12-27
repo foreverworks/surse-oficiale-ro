@@ -56,7 +56,7 @@ function stages() {
 function config(dataDir: string, over: Partial<NightlyConfig> = {}): NightlyConfig {
   return {
     dataDir, outDir: join(dataDir, "..", "out-unused"), egress: undefined, hfToken: "t", dataset: "o/d",
-    syncBudgetMs: Infinity, embedBudgetMs: Infinity, only: undefined, dryRun: false, pushData: false, rerank: false, skipVerify: false, ...over,
+    syncBudgetMs: Infinity, embedBudgetMs: Infinity, only: undefined, elsewhere: [], syncOnly: false, dryRun: false, pushData: false, rerank: false, skipVerify: false, ...over,
   };
 }
 
@@ -121,6 +121,40 @@ describe("runNightly", () => {
   });
 });
 
+describe("a driver synced by another machine", () => {
+  it("is built and published without its source being read", async () => {
+    const { s, calls } = stages();
+    let read = 0;
+    const away = driver("legislatie", async () => { read++; throw new Error("the portal refuses this network"); });
+    const r = await runNightly(config(dataRepo("legislatie", "onrc"), { elsewhere: ["legislatie"] }), [away, driver("onrc", ok)], s);
+    expect(r.problems).toEqual([]);
+    expect(read).toBe(0);
+    expect(r.published).toEqual(["legislatie", "onrc"]);
+    expect(calls.verified).toEqual(["hf://datasets/o/d"]);
+  });
+
+  it("must be a driver that exists", async () => {
+    const { s, calls } = stages();
+    const r = await runNightly(config(dataRepo("onrc"), { elsewhere: ["legislatei"] }), [driver("onrc", ok)], s);
+    expect(r.problems).toEqual(["unknown driver in SYNC_ELSEWHERE: legislatei"]);
+    expect(calls.published).toEqual([]);
+  });
+
+  it("is synced and pushed there, with nothing built, and a failure is a problem", async () => {
+    const { s, calls } = stages();
+    const dir = dataRepo("legislatie");
+    execFileSync("git", ["-C", dir, "update-ref", "refs/remotes/origin/main", "HEAD"]);
+    const partly = driver("legislatie", async () => {
+      execFileSync("git", ["-C", dir, "commit", "-q", "--allow-empty", "-m", "a consolidation"]);
+      return { publish: false, problems: ["legislatie: the portal stopped answering"], commits: 1 };
+    });
+    const r = await runNightly(config(dir, { syncOnly: true, pushData: true, hfToken: undefined }), [partly], s);
+    expect(r).toEqual({ problems: ["legislatie: the portal stopped answering"], published: [], uploaded: undefined });
+    expect(calls).toEqual({ embedded: [], published: [], verified: [], pushed: 1 });
+    expect(partly.exported).toBe(0);
+  });
+});
+
 describe("configFromEnv", () => {
   const base = { DATA_DIR: "/data", HF_TOKEN: "t" };
   it("takes the defaults", () => {
@@ -141,6 +175,11 @@ describe("configFromEnv", () => {
     expect(() => configFromEnv({ HF_TOKEN: "t" })).toThrow(/DATA_DIR/);
     expect(() => configFromEnv({ DATA_DIR: "/d" })).toThrow(/HF_TOKEN/);
     expect(configFromEnv({ DATA_DIR: "/d", DRY_RUN: "true" }).dryRun).toBe(true);
+  });
+  it("reads the drivers synced elsewhere, and needs no Hub token to sync only", () => {
+    expect(configFromEnv(base)).toMatchObject({ elsewhere: [], syncOnly: false });
+    expect(configFromEnv({ ...base, SYNC_ELSEWHERE: "legislatie" }).elsewhere).toEqual(["legislatie"]);
+    expect(configFromEnv({ DATA_DIR: "/d", SYNC_ONLY: "true", DATA_PUSH: "true" })).toMatchObject({ syncOnly: true, pushData: true });
   });
   it("pushes the data repo only when asked and not in a dry run", () => {
     expect(configFromEnv({ ...base, DATA_PUSH: "true" }).pushData).toBe(true);
